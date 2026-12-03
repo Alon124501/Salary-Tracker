@@ -29,11 +29,12 @@ npm run dev --prefix frontend   # frontend only, vite --host, http://localhost:5
 npm run dev                     # both concurrently (root package.json)
 
 npm run build --prefix frontend # production build (vite build) — also just `vite build` in frontend/
+npm run check                   # pre-deploy check (also runs on git push)
 ```
 
 There is no test suite or ESLint config in this repo. The closest thing to an automated test is `node e2e-test.mjs` (root) — it runs **against production** (`https://salary-tracker-ruddy.vercel.app/api`), creates temporary admin/employee accounts via the Supabase service-role key, exercises the notification/document-approval flow end-to-end, then deletes what it created. Requires `backend/.env` with `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY`. There is no separate dev database — verify logic by reading code / running scoped queries rather than writing throwaway data into prod.
 
-Verify changes by building the frontend (`vite build` catches JSX/syntax errors) and, for backend route files, `node -c <file>` for a quick syntax check.
+Verify changes with `npm run check` (`scripts/check.js`): loads every backend module (catches broken requires/exports, not just syntax) and builds the frontend. The `.githooks/pre-push` hook runs it on every push; root `npm install` wires the hook via `prepare`.
 
 A local backend (`npm run dev`) talks to the **production** Supabase project too. For an API-level test of a new feature, the pattern is a throwaway Node script against `http://localhost:3001/api` that creates `TEST-`-named accounts via `supabase.auth.admin.createUser` + a `profiles` insert, exercises the endpoints, and deletes everything (entries, profiles, auth users) in a `finally`. Use **two** service-role clients — one only for `signInWithPassword`, one for all reads/writes — because signing in mutates a client's auth state and later queries on it stop bypassing RLS (that bug is why `backend/src/supabaseAuth.js` exists). Before starting a dev server, check ports 3001/5173 aren't already taken by one the user is running.
 

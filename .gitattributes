@@ -1,0 +1,5 @@
+# Store and check out text as LF on every OS (overrides a global core.autocrlf=true).
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.ico binary
