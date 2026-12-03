@@ -26,7 +26,7 @@ Screening: `screening_companies`, `screening_branches`, `screening_test_catalog`
 Equipment / devices: `device_catalog`, `user_devices`, `equipment_reports` (weekly recap, `week` = Wednesday-anchored `YYYY-MM-DD`), `equipment_catalog`, `equipment_orders`, `suppliers`, `supplier_orders`, `supplier_order_items`.
 Portal / comms: `faq_items`, `app_credentials`, `contacts`, `tutorial_videos`, `notifications`, `notification_reads` (read + `dismissed_at`), `push_subscriptions`.
 Work rules: `time_off_requests`, `cancellation_reasons`, `other_test_types`.
-Screening days: `screening_surveys`, `screening_survey_days`, `screening_survey_responses`, `screening_survey_votes`, `screening_day_assignments` (service_role-only RLS; headcount admin-only).
+Screening days: `screening_surveys`, `screening_survey_days`, `screening_survey_responses`, `screening_survey_votes`, `screening_day_assignments` (service_role-only RLS; headcount admin-only). Multi-step writes go through service_role-only DB functions (`screening_vote_replace`, `screening_assignments_replace`, `screening_assignments_add`, `screening_day_update`, migration `20261203b`).
 Unused/legacy: `admin_bonuses` (created 20260614, no backend reader). Backup snapshots: `entries_backup_20261030` (before cancellation-reasons migration), `screening_branches_backup_20261110` (pending drop). Dropped: `user_equipment`, `report_submissions`.
 
 Early tables (profiles, entries, …) predate the migrations folder; `supabase/schema.sql` is stale. Source of truth = live DB + `supabase/migrations/*.sql`.
