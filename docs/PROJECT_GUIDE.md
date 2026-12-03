@@ -26,6 +26,7 @@ Screening: `screening_companies`, `screening_branches`, `screening_test_catalog`
 Equipment / devices: `device_catalog`, `user_devices`, `equipment_reports` (weekly recap, `week` = Wednesday-anchored `YYYY-MM-DD`), `equipment_catalog`, `equipment_orders`, `suppliers`, `supplier_orders`, `supplier_order_items`.
 Portal / comms: `faq_items`, `app_credentials`, `contacts`, `tutorial_videos`, `notifications`, `notification_reads` (read + `dismissed_at`), `push_subscriptions`.
 Work rules: `time_off_requests`, `cancellation_reasons`, `other_test_types`.
+Screening days: `screening_surveys`, `screening_survey_days`, `screening_survey_responses`, `screening_survey_votes`, `screening_day_assignments` (service_role-only RLS; headcount admin-only).
 Unused/legacy: `admin_bonuses` (created 20260614, no backend reader). Backup snapshots: `entries_backup_20261030` (before cancellation-reasons migration), `screening_branches_backup_20261110` (pending drop). Dropped: `user_equipment`, `report_submissions`.
 
 Early tables (profiles, entries, …) predate the migrations folder; `supabase/schema.sql` is stale. Source of truth = live DB + `supabase/migrations/*.sql`.
@@ -97,8 +98,10 @@ Drop `screening_branches.performed_test_ids`, `screening_branches.registration_u
 - **Time off / sick days**: `time_off_requests`; note dual FK to `profiles` → embeds must name the FK explicitly.
 - **Portal**: Apps (credentials), FAQ, contacts, equipment, tutorial videos, devices.
 - **Screening locations**: companies → branches; Waze link from branch address; vouchers tab only if `requires_vouchers`. "בדיקות שמבצעים בסניף" (`screening_companies.performed_test_ids`, ids from `screening_test_catalog`) and `landing_url` (optional, `isSafeUrl`, shown on every branch as "דף נחיתה" + copy) live on the **company**, edited in the company form, no per-branch overrides. Brochures (חוברות) were removed entirely in 20261110c (local file backup kept). Deprecated columns: see Pending cleanup.
+- **ימי סקר (screening-day surveys)**: admin builds a survey of days (each its own branch, headcount hidden from employees), lifecycle draft→open→closed→published; employees multi-vote or "none"; auto-fill via `lib/screeningAutofill.js` (voted + required devices + no approved time off + no same-date double, fewest days first); push only when admin ticks notify; employees see days/test count/coworkers/device check. Planning only, no link to entries/pay. Routes `routes/screeningSurveys.js`, helpers `lib/screeningSurveys.js`.
 
 ## Testing without a dev DB
+- `npm test` runs the node:test files in `backend/test/` (pure lib logic; also run by `npm run check`).
 - Prefer reading code and `npm run check` (backend module load + frontend build; also the pre-push hook).
 - API test: throwaway script against local backend, `TEST-` accounts, two service-role clients, delete everything in `finally`.
 - `e2e-test.mjs` hits prod **and pushes real notifications to all employees** — only with explicit user OK.
