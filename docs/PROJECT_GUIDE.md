@@ -83,21 +83,22 @@ Drop `screening_branches.performed_test_ids`, `screening_branches.registration_u
 ## Feature index
 
 - **Entries**: one per user per day (upsert). Test counts (insurance/screening/mixed/partial + "אחר" breakdown), km, office hours, food/parking/toll expenses with receipt photos/PDFs. Counting rules in `lib/payCalc.js`. No pay engine — counts only.
-- **Food gate**: tests + cancellations ≥ 4 unlocks daily food expense (server `enforceFoodGate`).
-- **Cancellations**: per-reason breakdown, admin-managed reasons, locked "אחר" row requires note. Not tests.
-- **אחר test types**: admin-managed `other_test_types` (Medix first); counted, unpaid, per-type Excel column.
+- **Pay settings (unused by code)**: `profiles.payment_type` (`per_test`/`per_hour`/`global`), `global_salary`, `insurance_rate`/`screening_rate`/`mixed_screening_rate`/`partial_rate`, `mileage_rate`, `hourly_rate`, `km_bonus_*`; returned by `GET /api/auth/me`.
+- **Food gate**: `foodUnlocked` (`lib/payCalc.js`): tests + cancellations ≥ 4, or `office_hours ≥ 7`. Used by `foodAudit`, `enforceFoodGate` and the food-receipt upload route (`routes/entries.js`).
+- **Cancellations**: `entries.cancellation_reasons` = `[{reason_id, count}]`, reasons in admin-managed `cancellation_reasons`; the built-in `is_other` "אחר" row is locked and requires `cancellation_other_note`. Legacy rows with a bare count and no breakdown show as "לא צוין" in reports. Not tests.
+- **אחר test types**: admin-managed `other_test_types` (Medix first); `entries.other_test_breakdown` = `[{type_id, count}]`. Counted (`totalTestsFor`, food unlock, dashboard, recap), unpaid, one Excel column per active-or-used type.
 - **Toll**: `toll_expense` + receipts, paid like parking; admin warned on missing receipts.
 - **Reports**: per-employee Excel (`lib/reportSheet.js`, shared by employee export + admin). Hebrew filename → `encodeURIComponent` in Content-Disposition. Admin approve → email with Excel + 7-day signed receipt links (not attachments), row in `user_monthly_approvals`.
 - **Monthly recap (סיכום חודשי)**: admin-only tab, `lib/monthSummary.js`, WhatsApp deep link. Public link/PIN was tried and dropped — keep behind login.
 - **Weekly equipment recap**: employees blocked app-wide until they submit this week's device checklist; `lib/equipmentWeek.js` `currentWeek()` is the only week calc. Portal "מכשירים" tab manual update counts as recap and sends "עדכון ציוד ידני" email.
 - **Equipment ordering**: employees order from `equipment_catalog`; fulfilling sets `status='completed'` (kept as AI history — don't revert to delete). Admin can lower delivered qty; employee note supported.
-- **Supplier reorder agent**: stock ≤ threshold → one draft per supplier, AI suggests box qty (`lib/reorder.js`), admin must click send (email or WhatsApp). Replies matched by `#<order_number>` and classified (`lib/supplierReplies.js`). Received → `increment_catalog_stock`.
+- **Supplier reorder agent** (manual only since v1.12.0: admin buttons "בדוק מלאי עכשיו" / "בדוק תשובות"): stock ≤ threshold → one draft per supplier, AI suggests box qty (`lib/reorder.js`), admin must click send (email or WhatsApp). Replies matched by `#<order_number>` and classified (`lib/supplierReplies.js`). Received → `increment_catalog_stock`.
 - **Notifications**: admin broadcast, scheduled activation, document-approval flow, per-user dismiss, Web Push to all subscriptions (iOS needs Add-to-Home-Screen).
 - **Time off / sick days**: `time_off_requests`; note dual FK to `profiles` → embeds must name the FK explicitly.
 - **Portal**: Apps (credentials), FAQ, contacts, equipment, tutorial videos, devices.
-- **Screening locations**: companies → branches; performed tests and `landing_url` live on the company; Waze link from branch address; vouchers tab only if `requires_vouchers`.
+- **Screening locations**: companies → branches; Waze link from branch address; vouchers tab only if `requires_vouchers`. "בדיקות שמבצעים בסניף" (`screening_companies.performed_test_ids`, ids from `screening_test_catalog`) and `landing_url` (optional, `isSafeUrl`, shown on every branch as "דף נחיתה" + copy) live on the **company**, edited in the company form, no per-branch overrides. Brochures (חוברות) were removed entirely in 20261110c (local file backup kept). Deprecated columns: see Pending cleanup.
 
 ## Testing without a dev DB
-- Prefer reading code, `vite build`, `node -c <file>`.
+- Prefer reading code and `npm run check` (backend module load + frontend build; also the pre-push hook).
 - API test: throwaway script against local backend, `TEST-` accounts, two service-role clients, delete everything in `finally`.
 - `e2e-test.mjs` hits prod **and pushes real notifications to all employees** — only with explicit user OK.
