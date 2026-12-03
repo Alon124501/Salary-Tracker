@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import api from '../api.js';
 import { useFetch } from '../hooks/useFetch.js';
@@ -102,7 +103,11 @@ function CopyButton({ value }) {
 export default function PortalPage() {
   const showToast = useToast();
   const [open, setOpen] = useState(null);
-  const [tab, setTab] = useState('apps');
+  const [searchParams] = useSearchParams();
+  const [tab, setTab] = useState(() => {
+    const requested = searchParams.get('tab');
+    return PORTAL_TABS.some(t => t.id === requested) ? requested : 'apps';
+  });
   const { panelMotionProps } = useSwipeableTabs({
     tabKeys: PORTAL_TABS.map(t => t.id),
     activeKey: tab,

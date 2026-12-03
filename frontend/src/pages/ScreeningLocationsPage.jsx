@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import api from '../api.js';
 import { copyText } from '../utils/copyText.js';
 
@@ -168,6 +169,56 @@ export default function ScreeningLocationsPage() {
     } catch {}
     finally { setBranchesLoading(false); }
   }, []);
+
+  // ── Deep link: /screening-locations?branch=<branchId> ──────────────────
+  // Applied once after companies load. There's no lookup-by-branch endpoint,
+  // so scan each company's branches. Unknown id → ignored silently.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const pendingDeepLinkBranch = useRef(searchParams.get('branch'));
+
+  useEffect(() => {
+    const branchId = pendingDeepLinkBranch.current;
+    if (!branchId || loading) return;
+    pendingDeepLinkBranch.current = null;
+    (async () => {
+      const results = await Promise.all(companies.map(company =>
+        api.get(`/screening/companies/${company.id}/branches`)
+          .then(res => ({ company, branches: res.data }))
+          .catch(() => null)
+      ));
+      for (const result of results) {
+        const branch = result?.branches.find(b => String(b.id) === branchId);
+        if (!branch) continue;
+        setSelectedCompany(result.company);
+        setBranches(result.branches);
+        openBranch(branch);
+        return;
+      }
+    })();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, companies]);
+
+  // Closing the branch sheet (any path) drops ?branch= from the URL.
+  const prevSelectedBranch = useRef(selectedBranch);
+  useEffect(() => {
+    const wasOpen = prevSelectedBranch.current;
+    prevSelectedBranch.current = selectedBranch;
+    if (wasOpen && !selectedBranch && searchParams.has('branch')) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('branch');
+      setSearchParams(next, { replace: true });
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedBranch]);
+
+  function openBranch(branch) {
+    setSelectedBranch(branch);
+    setActiveTab('details');
+    clearTimeout(linkCopiedTimer.current);
+    setLinkCopied(false);
+    setVouchers([]);
+    setVoucherDate(localDateStr(new Date()));
+  }
 
   // ── Company sheet ──────────────────────────────────────────────────────
 
@@ -634,7 +685,7 @@ export default function ScreeningLocationsPage() {
                   <div
                     key={branch.id}
                     className="flex items-center gap-3 px-5 py-4 border-b border-slate-50 hover:bg-slate-50 transition-colors cursor-pointer group"
-                    onClick={() => { setSelectedBranch(branch); setActiveTab('details'); clearTimeout(linkCopiedTimer.current); setLinkCopied(false); setVouchers([]); setVoucherDate(new Date().toISOString().slice(0, 10)); }}
+                    onClick={() => openBranch(branch)}
                   >
                     <div className="w-9 h-9 rounded-xl bg-purple-50 flex items-center justify-center flex-shrink-0">
                       <span className="material-symbols-outlined text-brand-purple text-base">location_on</span>
