@@ -3,32 +3,10 @@ import { Link, useNavigate } from 'react-router-dom';
 import api from '../api.js';
 import { useFetch } from '../hooks/useFetch.js';
 import { useToast } from '../context/ToastContext.jsx';
+import { localToday, formatWorkDate, formatTimeRange } from '../utils/date.js';
+import { branchLabel } from '../utils/screening.js';
 
 const CARD_SHADOW = { boxShadow: '0 2px 8px rgba(0,0,0,0.04)' };
-
-// 'YYYY-MM-DD' in the viewer's local calendar.
-export function localToday() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
-// "יום ראשון, 6 בדצמבר 2026" — parsed as a local date, not UTC midnight.
-export function formatWorkDate(value) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value || '');
-  if (!m) return value || '';
-  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-  return d.toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-}
-
-// 'HH:MM:SS' | null pair → "08:00–14:00", "מ-08:00", "עד 14:00" or ''.
-export function formatTimeRange(start, end) {
-  const s = start ? start.slice(0, 5) : '';
-  const e = end ? end.slice(0, 5) : '';
-  if (s && e) return `${s}–${e}`;
-  if (s) return `מ-${s}`;
-  if (e) return `עד ${e}`;
-  return '';
-}
 
 function BranchLine({ branch, link = false }) {
   if (!branch) return null;
@@ -48,13 +26,11 @@ function BranchLine({ branch, link = false }) {
             to={`/screening-locations?branch=${branch.id}`}
             className="text-sm font-semibold text-brand-purple hover:underline inline-flex items-center gap-0.5"
           >
-            {branch.company?.name ? `${branch.company.name} · ` : ''}{branch.name}
+            {branchLabel(branch)}
             <span className="material-symbols-outlined text-sm">chevron_left</span>
           </Link>
         ) : (
-          <p className="text-sm font-semibold text-slate-700">
-            {branch.company?.name ? `${branch.company.name} · ` : ''}{branch.name}
-          </p>
+          <p className="text-sm font-semibold text-slate-700">{branchLabel(branch)}</p>
         )}
         {branch.address && <p className="text-xs text-slate-400 mt-0.5">{branch.address}</p>}
       </div>

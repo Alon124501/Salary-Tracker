@@ -2,10 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import api from '../api.js';
 import { copyText } from '../utils/copyText.js';
-
-function localDateStr(d) {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
+import { localDateStr } from '../utils/date.js';
 
 const EMPTY_COMPANY_FORM = { name: '', requires_vouchers: false, performed_test_ids: [], landing_url: '' };
 // חברת חשמל's company link is a Multipass link, not a landing page

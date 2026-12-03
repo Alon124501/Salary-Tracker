@@ -3,7 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import api from '../api.js';
 import DeviceRecapModal from '../components/DeviceRecapModal.jsx';
 import { useFetch } from '../hooks/useFetch.js';
-import { localToday, formatWorkDate } from '../components/ScreeningDaysEmployee.jsx';
+import { localToday, formatWorkDate } from '../utils/date.js';
+import { branchLabel } from '../utils/screening.js';
 import { pushSupported, requestPermissionAndSubscribe, unsubscribePush } from '../push.js';
 
 function currentMonth() {
@@ -289,7 +290,7 @@ export default function Dashboard() {
               <div className="flex-1 min-w-0">
                 <p className="font-bold text-slate-800 text-sm">יום הסקר הבא שלך: {formatWorkDate(nextDay.work_date)}</p>
                 <p className="text-xs text-slate-400 mt-0.5 truncate">
-                  {nextDay.branch?.company?.name ? `${nextDay.branch.company.name} · ` : ''}{nextDay.branch?.name}
+                  {branchLabel(nextDay.branch)}
                   {' · '}
                   {nextDay.test_count == null ? 'כמות בדיקות טרם נקבעה' : `${nextDay.test_count} בדיקות`}
                 </p>
