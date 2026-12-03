@@ -4,6 +4,8 @@ import api from '../api.js';
 import { useFetch } from '../hooks/useFetch.js';
 import { useToast } from '../context/ToastContext.jsx';
 import AnimatedModal from './AnimatedModal.jsx';
+import { parseDate, toHHMM, formatTimeRange } from '../utils/date.js';
+import { branchLabel } from '../utils/screening.js';
 
 // ── Pure helpers ───────────────────────────────────────────────────────────
 
@@ -15,23 +17,27 @@ const STATUS_CHIP = {
   published: 'bg-brand-purple/10 text-brand-purple',
 };
 
-// Allowed status moves per current status (mirrors the backend's transition()).
+// Button look per status action. Which actions are allowed comes from the
+// backend (`allowed_transitions` in the survey detail).
 // `notify` = the move offers the "שלח התראה לעובדים" checkbox.
-export function statusActions(status) {
-  switch (status) {
-    case 'draft':  return [{ action: 'open', label: 'פתח להצבעה', icon: 'how_to_vote', notify: true }];
-    case 'open':   return [{ action: 'close', label: 'סגור הצבעה', icon: 'lock', notify: false }];
-    case 'closed': return [
-      { action: 'reopen', label: 'פתח מחדש', icon: 'lock_open', notify: false },
-      { action: 'publish', label: 'פרסם שיבוץ', icon: 'campaign', notify: true },
-    ];
-    default: return [];
-  }
+const ACTION_UI = {
+  open:    { label: 'פתח להצבעה', icon: 'how_to_vote', notify: true },
+  close:   { label: 'סגור הצבעה', icon: 'lock', notify: false },
+  reopen:  { label: 'פתח מחדש', icon: 'lock_open', notify: false },
+  publish: { label: 'פרסם שיבוץ', icon: 'campaign', notify: true },
+};
+
+export function statusActions(allowedTransitions = []) {
+  return allowedTransitions
+    .filter(({ action }) => ACTION_UI[action])
+    .map(({ action }) => ({ action, ...ACTION_UI[action] }));
 }
 
-// A date or branch change (or a delete) wipes the day's votes + assignments.
-export function dayEditClears(day, form) {
-  return form.work_date !== day.work_date || form.branch_id !== day.branch_id;
+// Same rule as the backend's screening_day_update: a date or branch change
+// (fields left out = unchanged) wipes the day's votes + assignments.
+export function dayEditClears(day, patch) {
+  return (patch.work_date !== undefined && patch.work_date !== day.work_date)
+    || (patch.branch_id !== undefined && patch.branch_id !== day.branch_id);
 }
 
 export function clearedMessage(day) {
@@ -46,30 +52,14 @@ function errMsg(err, fallback) {
   return typeof raw === 'string' ? raw : fallback;
 }
 
-function parseDate(s) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || '');
-  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
-}
-
-function dayLabel(s) {
-  const d = parseDate(s);
+function dayLabel(value) {
+  const d = parseDate(value);
   return d ? d.toLocaleDateString('he-IL', { weekday: 'short', day: 'numeric', month: 'numeric', year: 'numeric' }) : '';
 }
 
-function shortDate(s) {
-  const d = parseDate(s);
+function shortDate(value) {
+  const d = parseDate(value);
   return d ? d.toLocaleDateString('he-IL', { day: 'numeric', month: 'numeric', year: '2-digit' }) : '';
-}
-
-const hm = t => (t ? t.slice(0, 5) : '');
-
-function timeRange(day) {
-  const s = hm(day.start_time);
-  const e = hm(day.end_time);
-  if (s && e) return `${s}–${e}`;
-  if (s) return `מ-${s}`;
-  if (e) return `עד ${e}`;
-  return null;
 }
 
 // ── Small UI pieces ────────────────────────────────────────────────────────
@@ -125,11 +115,15 @@ function Spinner() {
   );
 }
 
+// confirm: {title, message, confirmLabel?, notifyLabel?, onConfirm(notify)}.
+// notifyLabel shows an unchecked "notify" checkbox whose value goes to onConfirm.
 function ConfirmModal({ confirm, onClose }) {
   const [busy, setBusy] = useState(false);
+  const [notify, setNotify] = useState(false);
+  useEffect(() => { setNotify(false); }, [confirm]);
   async function run() {
     setBusy(true);
-    try { await confirm.onConfirm(); onClose(); } finally { setBusy(false); }
+    try { await confirm.onConfirm(notify); onClose(); } finally { setBusy(false); }
   }
   return (
     <AnimatedModal open={!!confirm} onBackdropClick={busy ? undefined : onClose} zIndex={60}>
@@ -140,6 +134,11 @@ function ConfirmModal({ confirm, onClose }) {
           </div>
           <h3 className="text-lg font-bold text-slate-800 mb-1">{confirm.title}</h3>
           <p className="text-sm text-slate-500 mb-6">{confirm.message}</p>
+          {confirm.notifyLabel && (
+            <div className="-mt-3 mb-5">
+              <NotifyCheckbox checked={notify} onChange={setNotify} label={confirm.notifyLabel} />
+            </div>
+          )}
           <div className="flex gap-3">
             <button onClick={onClose} disabled={busy}
               className="flex-1 px-4 py-2.5 rounded-2xl text-sm font-bold bg-slate-100 text-slate-600 hover:bg-slate-200 transition-all disabled:opacity-50">
@@ -158,24 +157,24 @@ function ConfirmModal({ confirm, onClose }) {
 
 // ── Survey list ────────────────────────────────────────────────────────────
 
-function SurveyRow({ s, onOpen }) {
-  const range = s.first_date
-    ? (s.first_date === s.last_date ? shortDate(s.first_date) : `${shortDate(s.first_date)} – ${shortDate(s.last_date)}`)
+function SurveyRow({ survey, onOpen }) {
+  const range = survey.first_date
+    ? (survey.first_date === survey.last_date ? shortDate(survey.first_date) : `${shortDate(survey.first_date)} – ${shortDate(survey.last_date)}`)
     : 'אין ימים';
   return (
-    <button onClick={() => onOpen(s.id)} className={`${card} w-full text-right px-4 py-3.5 active:scale-[0.99] transition-all`} style={cardShadow}>
+    <button onClick={() => onOpen(survey.id)} className={`${card} w-full text-start px-4 py-3.5 active:scale-[0.99] transition-all`} style={cardShadow}>
       <div className="flex items-center justify-between gap-2">
-        <p className="text-sm font-bold text-slate-800 truncate">{s.title}</p>
-        <StatusChip status={s.status} />
+        <p className="text-sm font-bold text-slate-800 truncate">{survey.title}</p>
+        <StatusChip status={survey.status} />
       </div>
       <p className="text-xs text-slate-400 mt-1">
         {range}
-        {s.deadline && ` · הצבעה עד ${shortDate(s.deadline)}`}
+        {survey.deadline && ` · הצבעה עד ${shortDate(survey.deadline)}`}
       </p>
       <div className="flex gap-3 mt-2 text-[11px] text-slate-500">
-        <span className="flex items-center gap-1"><span className="material-symbols-outlined text-sm">calendar_month</span>{s.day_count} ימים</span>
-        <span className="flex items-center gap-1"><span className="material-symbols-outlined text-sm">how_to_vote</span>{s.response_count} ענו</span>
-        <span className="flex items-center gap-1"><span className="material-symbols-outlined text-sm">assignment_ind</span>{s.assignment_count} שיבוצים</span>
+        <span className="flex items-center gap-1"><span className="material-symbols-outlined text-sm">calendar_month</span>{survey.day_count} ימים</span>
+        <span className="flex items-center gap-1"><span className="material-symbols-outlined text-sm">how_to_vote</span>{survey.response_count} ענו</span>
+        <span className="flex items-center gap-1"><span className="material-symbols-outlined text-sm">assignment_ind</span>{survey.assignment_count} שיבוצים</span>
       </div>
     </button>
   );
@@ -237,7 +236,7 @@ function SurveyList({ onOpen }) {
             </div>
           ) : (
             <div className="flex flex-col gap-2">
-              {active.map(s => <SurveyRow key={s.id} s={s} onOpen={onOpen} />)}
+              {active.map(survey => <SurveyRow key={survey.id} survey={survey} onOpen={onOpen} />)}
             </div>
           )}
 
@@ -250,7 +249,7 @@ function SurveyList({ onOpen }) {
               </button>
               {showHistory && (
                 <div className="flex flex-col gap-2">
-                  {history.map(s => <SurveyRow key={s.id} s={s} onOpen={onOpen} />)}
+                  {history.map(survey => <SurveyRow key={survey.id} survey={survey} onOpen={onOpen} />)}
                 </div>
               )}
             </div>
@@ -285,17 +284,19 @@ function useBranchGroups(enabled) {
 
 const EMPTY_DAY = { branch_id: '', work_date: '', start_time: '', end_time: '', headcount: '1', note: '' };
 
-function DayFormModal({ state, onClose, onSave }) {
+function DayFormModal({ state, published, onClose, onSave }) {
   const open = !!state;
   const groups = useBranchGroups(open);
   const [form, setForm] = useState(EMPTY_DAY);
+  const [notify, setNotify] = useState(false);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!state) return;
+    setNotify(false);
     const d = state.day;
     setForm(d ? {
-      branch_id: d.branch_id, work_date: d.work_date, start_time: hm(d.start_time), end_time: hm(d.end_time),
+      branch_id: d.branch_id, work_date: d.work_date, start_time: toHHMM(d.start_time), end_time: toHHMM(d.end_time),
       headcount: String(d.headcount), note: d.note || '',
     } : EMPTY_DAY);
   }, [state]);
@@ -305,10 +306,12 @@ function DayFormModal({ state, onClose, onSave }) {
   async function submit(e) {
     e.preventDefault();
     setSaving(true);
-    try { await onSave(form); } finally { setSaving(false); }
+    try { await onSave(form, removesAssigned && notify); } finally { setSaving(false); }
   }
 
   const valid = form.branch_id && form.work_date && Number(form.headcount) >= 1;
+  // A date/branch change on a published survey drops the assigned employees: offer to tell them.
+  const removesAssigned = !!(published && state?.day?.assignments.length && dayEditClears(state.day, form));
 
   return (
     <AnimatedModal open={open} onBackdropClick={saving ? undefined : onClose} zIndex={50}>
@@ -352,6 +355,9 @@ function DayFormModal({ state, onClose, onSave }) {
             <label className="block text-[10px] font-semibold text-slate-400 mb-1">הערה (לא חובה)</label>
             <textarea value={form.note} onChange={set('note')} rows={2} maxLength={500} className={inputCls} />
           </div>
+          {removesAssigned && (
+            <NotifyCheckbox checked={notify} onChange={setNotify} label="שלח התראה לעובדים שהשיבוץ שלהם יבוטל" />
+          )}
           <div className="flex gap-3 pt-1">
             <button type="button" onClick={onClose} disabled={saving}
               className="flex-1 px-4 py-2.5 rounded-2xl text-sm font-bold bg-slate-100 text-slate-600 disabled:opacity-50">
@@ -388,7 +394,7 @@ function AssignmentEditor({ day, employees, published, onSave, onCancel }) {
   const [saving, setSaving] = useState(false);
 
   const voterById = new Map(day.voters.map(v => [v.user_id, v]));
-  const assignById = new Map(day.assignments.map(a => [a.user_id, a]));
+  const flags = day.employee_flags || {};
   // Voters first, then everyone else, each alphabetical.
   const rows = [...employees].sort((a, b) =>
     (voterById.has(b.id) - voterById.has(a.id)) || (a.name || '').localeCompare(b.name || '', 'he'));
@@ -421,9 +427,8 @@ function AssignmentEditor({ day, employees, published, onSave, onCancel }) {
       <p className="text-xs font-bold text-slate-600">עריכת שיבוץ ({picked.size}/{day.headcount})</p>
       <div className="flex flex-col gap-1 max-h-80 overflow-y-auto">
         {rows.map(emp => {
-          const v = voterById.get(emp.id);
-          const a = assignById.get(emp.id);
-          const info = v || a;
+          const voted = voterById.has(emp.id);
+          const info = flags[emp.id];
           const on = picked.has(emp.id);
           return (
             <div key={emp.id} className={`flex items-center gap-2 px-2 py-1.5 rounded-xl ${on ? 'bg-brand-purple/5' : ''}`}>
@@ -431,7 +436,7 @@ function AssignmentEditor({ day, employees, published, onSave, onCancel }) {
                 <input type="checkbox" checked={on} onChange={() => toggle(emp.id)} className="w-4 h-4 accent-[#8B35D9] shrink-0" />
                 <span className="text-sm text-slate-700 truncate">{emp.name}</span>
                 <span className="flex flex-wrap gap-1">
-                  <PersonTags voted={!!v} timeOff={info?.time_off} missing={info?.missing_devices} />
+                  <PersonTags voted={voted} timeOff={info?.time_off} missing={info?.missing_devices} />
                 </span>
               </label>
               {on && (
@@ -471,7 +476,7 @@ function DayCard({ day, employees, published, onEdit, onDelete, onSaveAssignment
   const assigned = day.assignments.length;
   const over = assigned > day.headcount;
   const full = assigned === day.headcount;
-  const times = timeRange(day);
+  const times = formatTimeRange(day.start_time, day.end_time);
 
   return (
     <div className={`${card} p-4`} style={cardShadow}>
@@ -479,7 +484,7 @@ function DayCard({ day, employees, published, onEdit, onDelete, onSaveAssignment
         <div className="min-w-0">
           <p className="text-sm font-extrabold text-slate-800">{dayLabel(day.work_date)}{times && <span className="font-medium text-slate-500"> · {times}</span>}</p>
           <Link to={`/screening-locations?branch=${day.branch_id}`} className="text-xs font-bold text-brand-purple hover:underline">
-            {day.branch?.company?.name ? `${day.branch.company.name} · ` : ''}{day.branch?.name || 'סניף'}
+            {branchLabel(day.branch) || 'סניף'}
           </Link>
           {day.branch?.address && <p className="text-[11px] text-slate-400">{day.branch.address}</p>}
         </div>
@@ -633,7 +638,8 @@ function SurveyDetail({ surveyId, onBack }) {
     if (data) showToast(`נוספו ${data.added ?? 0} שיבוצים`, 'success');
   }
 
-  async function saveDay(form) {
+  // notify: the admin ticked "tell the removed employees" (only offered on published surveys).
+  async function saveDay(form, notifyRemoved) {
     const payload = dayPayload(form);
     const day = dayModal?.day;
     if (!day) {
@@ -642,7 +648,7 @@ function SurveyDetail({ surveyId, onBack }) {
       return;
     }
     const doSave = async () => {
-      const data = await mutate('day', () => api.put(`/screening-surveys/days/${day.id}`, payload), 'שגיאה בעדכון היום');
+      const data = await mutate('day', () => api.put(`/screening-surveys/days/${day.id}`, { ...payload, notify: !!notifyRemoved }), 'שגיאה בעדכון היום');
       if (data) setDayModal(null);
     };
     const msg = dayEditClears(day, payload) ? clearedMessage(day) : null;
@@ -664,7 +670,11 @@ function SurveyDetail({ surveyId, onBack }) {
       title: 'מחיקת יום',
       message: `למחוק את ${dayLabel(day.work_date)} ב${day.branch?.name || 'סניף'}? ${msg || ''}`.trim(),
       confirmLabel: 'מחיקה',
-      onConfirm: () => mutate('day', () => api.delete(`/screening-surveys/days/${day.id}`), 'שגיאה במחיקת היום'),
+      notifyLabel: published && day.assignments.length ? 'שלח התראה לעובדים שהשיבוץ שלהם יבוטל' : undefined,
+      // Axios DELETE: notify goes in the query string, not a body.
+      onConfirm: notifyRemoved => mutate('day',
+        () => api.delete(`/screening-surveys/days/${day.id}`, { params: notifyRemoved ? { notify: 'true' } : {} }),
+        'שגיאה במחיקת היום'),
     });
   }
 
@@ -691,7 +701,7 @@ function SurveyDetail({ surveyId, onBack }) {
     return !!data;
   }
 
-  const actions = statusActions(survey.status);
+  const actions = statusActions(detail.allowed_transitions);
 
   return (
     <div className="space-y-4">
@@ -750,7 +760,7 @@ function SurveyDetail({ surveyId, onBack }) {
           </div>
         )}
 
-        {survey.status !== 'draft' && (
+        {(survey.status === 'open' || survey.status === 'closed') && (
           <button onClick={runAutofill} disabled={!!busy}
             className="w-full flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-sm font-bold text-brand-purple bg-brand-purple/10 active:scale-95 transition-all disabled:opacity-50">
             <span className="material-symbols-outlined text-base">auto_fix_high</span>
@@ -811,7 +821,7 @@ function SurveyDetail({ surveyId, onBack }) {
         מחיקת הסקר
       </button>
 
-      <DayFormModal state={dayModal} onClose={() => setDayModal(null)} onSave={saveDay} />
+      <DayFormModal state={dayModal} published={published} onClose={() => setDayModal(null)} onSave={saveDay} />
       <ConfirmModal confirm={confirm} onClose={() => setConfirm(null)} />
     </div>
   );
