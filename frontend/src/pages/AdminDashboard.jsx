@@ -11,6 +11,7 @@ import { useToast } from '../context/ToastContext.jsx';
 import { formatDate } from '../utils/date.js';
 import { copyText } from '../utils/copyText.js';
 import MonthlyRecap from '../components/MonthlyRecap.jsx';
+import ScreeningSurveysAdmin from '../components/ScreeningSurveysAdmin.jsx';
 
 function activityColor(shiftsPerWeek) {
   const n = parseInt(shiftsPerWeek, 10);
@@ -28,6 +29,7 @@ const TABS = [
   { id: 'eq_orders',     label: 'הזמנות',        icon: 'inventory' },
   { id: 'timeoff',       label: 'חופשות',        icon: 'event_busy' },
   { id: 'recap',         label: 'סיכום חודשי',   icon: 'insights' },
+  { id: 'screening_surveys', label: 'ימי סקר',  icon: 'how_to_vote' },
 ];
 
 const TIME_OFF_CATEGORY_LABELS = { vacation: 'חופשה', sick: 'מחלה', other: 'אחר' };
@@ -3158,6 +3160,13 @@ export default function AdminDashboard() {
               loadDrilldown={async (userId) => (await api.get(`/recap/${recapMonth}/user/${userId}`)).data.days}
             />
           ) : null}
+        </motion.div>
+      )}
+
+      {/* ── Tab: Screening surveys ─────────────────────────────────────── */}
+      {activeTab === 'screening_surveys' && (
+        <motion.div key="screening_surveys" {...panelMotionProps} className="px-4 space-y-4">
+          <ScreeningSurveysAdmin />
         </motion.div>
       )}
       </SwipeableTabsGroup>
