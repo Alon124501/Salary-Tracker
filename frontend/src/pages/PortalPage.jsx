@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import api from '../api.js';
 import { useFetch } from '../hooks/useFetch.js';
@@ -11,6 +12,7 @@ import ScrollTabs from '../components/ScrollTabs.jsx';
 import SwipeableTabsGroup from '../components/SwipeableTabsGroup.jsx';
 import AnimatedModal from '../components/AnimatedModal.jsx';
 import DeviceChecklist from '../components/DeviceChecklist.jsx';
+import ScreeningDaysEmployee from '../components/ScreeningDaysEmployee.jsx';
 
 const CATEGORIES = [
   { id: 'insurance', label: 'בדיקות ביטוח' },
@@ -25,6 +27,7 @@ const PORTAL_TABS = [
   { id: 'devices', label: 'מכשירים', icon: 'devices' },
   { id: 'videos', label: 'סרטונים', icon: 'smart_display' },
   { id: 'timeoff', label: 'ימי חופש / מחלה', icon: 'event_busy' },
+  { id: 'screening_days', label: 'ימי סקר', icon: 'how_to_vote' },
 ];
 
 const TIME_OFF_CATEGORIES = [
@@ -102,7 +105,11 @@ function CopyButton({ value }) {
 export default function PortalPage() {
   const showToast = useToast();
   const [open, setOpen] = useState(null);
-  const [tab, setTab] = useState('apps');
+  const [searchParams] = useSearchParams();
+  const [tab, setTab] = useState(() => {
+    const requested = searchParams.get('tab');
+    return PORTAL_TABS.some(t => t.id === requested) ? requested : 'apps';
+  });
   const { panelMotionProps } = useSwipeableTabs({
     tabKeys: PORTAL_TABS.map(t => t.id),
     activeKey: tab,
@@ -513,6 +520,13 @@ export default function PortalPage() {
                     })}
                   </div>
                 )}
+              </motion.div>
+            )}
+
+            {/* ── Screening days ── */}
+            {tab === 'screening_days' && (
+              <motion.div key="screening_days" {...panelMotionProps} className="mb-8">
+                <ScreeningDaysEmployee onOpenEquipment={() => setTab('equipment')} />
               </motion.div>
             )}
 

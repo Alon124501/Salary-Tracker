@@ -29,10 +29,11 @@ npm run dev --prefix frontend   # frontend only, vite --host, http://localhost:5
 npm run dev                     # both concurrently (root package.json)
 
 npm run build --prefix frontend # production build (vite build) — also just `vite build` in frontend/
+npm test                        # backend unit tests (node:test, backend/test/)
 npm run check                   # pre-deploy check (also runs on git push)
 ```
 
-There is no test suite or ESLint config in this repo. The closest thing to an automated test is `node e2e-test.mjs` (root) — it runs **against production** (`https://salary-tracker-ruddy.vercel.app/api`), creates temporary admin/employee accounts via the Supabase service-role key, exercises the notification/document-approval flow end-to-end, then deletes what it created. Requires `backend/.env` with `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY`. There is no separate dev database — verify logic by reading code / running scoped queries rather than writing throwaway data into prod.
+Unit tests live in `backend/test/` (pure lib logic only) and there is no linter. The closest thing to an end-to-end test is `node e2e-test.mjs` (root) — it runs **against production** (`https://salary-tracker-ruddy.vercel.app/api`), creates temporary admin/employee accounts via the Supabase service-role key, exercises the notification/document-approval flow end-to-end, then deletes what it created. Requires `backend/.env` with `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY`. There is no separate dev database — verify logic by reading code / running scoped queries rather than writing throwaway data into prod.
 
 Verify changes with `npm run check` (`scripts/check.js`): loads every backend module (catches broken requires/exports, not just syntax) and builds the frontend. The `.githooks/pre-push` hook runs it on every push; root `npm install` wires the hook via `prepare`.
 
@@ -48,7 +49,7 @@ A local backend (`npm run dev`) talks to the **production** Supabase project too
 
 ## Architecture
 
-**Backend (`backend/src/`)**: Express app in `app.js` (helmet, CORS restricted to `FRONTEND_URL`, JSON body parsing, per-route rate limits on auth endpoints, global error handler at the bottom that catches anything forwarded via `asyncHandler`). Routes live in `routes/`, one file per resource, each mounted in `app.js` (`auth`, `entries`, `report`, `screening`, `admin`, `faq`, `portal`, `notifications`, `contacts`, `equipment`, `devices`, `tutorials`, `timeoff`, `push`, `recap`, `cancellation-reasons`, `cron`) — each file mixes public/employee/admin endpoints, gating individually with `auth` / `adminAuth` middleware rather than grouping into separate routers.
+**Backend (`backend/src/`)**: Express app in `app.js` (helmet, CORS restricted to `FRONTEND_URL`, JSON body parsing, per-route rate limits on auth endpoints, global error handler at the bottom that catches anything forwarded via `asyncHandler`). Routes live in `routes/`, one file per resource, each mounted in `app.js` (`auth`, `entries`, `report`, `screening`, `admin`, `faq`, `portal`, `notifications`, `contacts`, `equipment`, `devices`, `tutorials`, `timeoff`, `push`, `recap`, `cancellation-reasons`, `screening-surveys`, `cron`) — each file mixes public/employee/admin endpoints, gating individually with `auth` / `adminAuth` middleware rather than grouping into separate routers.
 
 - `middleware/auth.js` verifies the Supabase JWT (`supabaseAuth.auth.getUser(token)`) and sets `req.userId`. `middleware/adminAuth.js` must run *after* `auth` — it looks up `profiles.is_admin` and 403s if false. `middleware/asyncHandler.js` wraps async handlers so rejections reach the global error handler instead of hanging.
 - `supabase.js` creates the Supabase client with the **service-role key**, so all backend queries bypass RLS — access control is enforced entirely in Express middleware, not in Postgres policies (RLS is enabled on tables mostly to block direct anon access, not to gate the backend).

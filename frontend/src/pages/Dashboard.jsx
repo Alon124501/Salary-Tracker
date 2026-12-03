@@ -2,6 +2,9 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../api.js';
 import DeviceRecapModal from '../components/DeviceRecapModal.jsx';
+import { useFetch } from '../hooks/useFetch.js';
+import { localToday, formatWorkDate } from '../utils/date.js';
+import { branchLabel } from '../utils/screening.js';
 import { pushSupported, requestPermissionAndSubscribe, unsubscribePush } from '../push.js';
 
 function currentMonth() {
@@ -136,6 +139,13 @@ export default function Dashboard() {
 
   const s = summary || {};
 
+  // Screening-days card: unanswered open survey and/or my next published day.
+  // A failed request leaves `screening` undefined and the card stays hidden.
+  const { data: screening } = useFetch('/screening-surveys/mine');
+  const unansweredSurveys = (screening?.open_surveys || []).filter(sv => !sv.answered);
+  const today = localToday();
+  const nextDay = (screening?.my_days || []).find(d => d.work_date >= today);
+
   return (
     <main className="w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pb-32 lg:pb-24 pt-20 flex flex-col gap-8">
 
@@ -252,6 +262,43 @@ export default function Dashboard() {
             </div>
           ))}
         </div>
+      )}
+
+      {/* Screening days */}
+      {(unansweredSurveys.length > 0 || nextDay) && (
+        <button
+          onClick={() => navigate('/portal?tab=screening_days')}
+          className="w-full text-start bg-white rounded-2xl border border-slate-100 shadow-card p-4 flex flex-col gap-3 hover:shadow-card-hover active:scale-[0.99] transition-all"
+        >
+          {unansweredSurveys.length > 0 && (
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-amber-50 flex items-center justify-center flex-shrink-0">
+                <span className="material-symbols-outlined text-amber-500 text-lg" style={{ fontVariationSettings: "'FILL' 1" }}>how_to_vote</span>
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="font-bold text-slate-800 text-sm">סקר ימי סקר פתוח — סמן זמינות</p>
+                <p className="text-xs text-slate-400 mt-0.5 truncate">{unansweredSurveys.map(sv => sv.title).join(', ')}</p>
+              </div>
+              <span className="material-symbols-outlined text-slate-300">chevron_left</span>
+            </div>
+          )}
+          {nextDay && (
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-violet-50 flex items-center justify-center flex-shrink-0">
+                <span className="material-symbols-outlined text-brand-purple text-lg" style={{ fontVariationSettings: "'FILL' 1" }}>event_available</span>
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="font-bold text-slate-800 text-sm">יום הסקר הבא שלך: {formatWorkDate(nextDay.work_date)}</p>
+                <p className="text-xs text-slate-400 mt-0.5 truncate">
+                  {branchLabel(nextDay.branch)}
+                  {' · '}
+                  {nextDay.test_count == null ? 'כמות בדיקות טרם נקבעה' : `${nextDay.test_count} בדיקות`}
+                </p>
+              </div>
+              <span className="material-symbols-outlined text-slate-300">chevron_left</span>
+            </div>
+          )}
+        </button>
       )}
 
       {/* Monthly Summary */}

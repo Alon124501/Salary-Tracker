@@ -22,7 +22,7 @@ export function useFetch(url, { enabled = true, initialData = undefined } = {}) 
       setData(result);
     } catch (err) {
       const raw = err?.response?.data?.error;
-      setError(typeof raw === 'string' ? raw : raw?.message || 'Failed to load');
+      setError(typeof raw === 'string' ? raw : raw?.message || 'שגיאה בטעינת הנתונים');
     } finally {
       if (!background) setLoading(false);
     }
