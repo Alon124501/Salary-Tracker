@@ -1,4 +1,5 @@
 // Auto-fill for screening survey days (ימי סקר). Pure: no DB, no side effects.
+const { onTimeOff, missingDeviceIds } = require('./screeningEligibility');
 
 /**
  * Suggest new assignments for a survey's days. Existing assignments are never
@@ -30,11 +31,6 @@ function autofill({ days = [], votes = [], assignments = [], userDevices = {}, t
 
   const daysAssigned = (user_id) => all.filter((a) => a.user_id === user_id).length;
   const busyOnDate = (user_id, date) => all.some((a) => a.user_id === user_id && dateOf.get(a.day_id) === date);
-  const offOn = (user_id, date) => timeOff.some((t) => t.user_id === user_id && t.start_date <= date && date <= t.end_date);
-  const hasDevices = (user_id, required) => {
-    const owned = new Set(userDevices[user_id] || []);
-    return (required || []).every((id) => owned.has(id));
-  };
 
   const ordered = [...days].sort((a, b) =>
     a.work_date < b.work_date ? -1 : a.work_date > b.work_date ? 1 : String(a.id).localeCompare(String(b.id)));
@@ -45,7 +41,9 @@ function autofill({ days = [], votes = [], assignments = [], userDevices = {}, t
     const candidates = votes
       .filter((v) => v.day_id === d.id)
       .map((v) => v.user_id)
-      .filter((u) => !busyOnDate(u, d.work_date) && !offOn(u, d.work_date) && hasDevices(u, d.required_device_ids))
+      .filter((u) => !busyOnDate(u, d.work_date)
+        && !onTimeOff(timeOff, u, d.work_date)
+        && !missingDeviceIds(userDevices, u, d.required_device_ids).length)
       .map((user_id) => ({ user_id, count: daysAssigned(user_id), key: random() }))
       .sort((a, b) => a.count - b.count || a.key - b.key);
     for (const { user_id } of candidates) {
