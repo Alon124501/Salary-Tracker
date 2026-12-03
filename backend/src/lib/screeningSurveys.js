@@ -1,5 +1,6 @@
 // Pure helpers for ימי סקר (screening surveys). No DB access; routes/screeningSurveys.js
 // loads the rows and passes them in.
+const { onTimeOff, missingDeviceIds } = require('./screeningEligibility');
 
 // action -> { from: allowed current statuses, to: next status, error: Hebrew message }
 const TRANSITIONS = {
@@ -11,9 +12,16 @@ const TRANSITIONS = {
 
 /** @returns {{status:string}|{error:string}} */
 function transition(current, action) {
-  const t = TRANSITIONS[action];
-  if (!t) return { error: 'פעולה לא מוכרת' };
-  return t.from.includes(current) ? { status: t.to } : { error: t.error };
+  const rule = TRANSITIONS[action];
+  if (!rule) return { error: 'פעולה לא מוכרת' };
+  return rule.from.includes(current) ? { status: rule.to } : { error: rule.error };
+}
+
+/** Status moves available from `current`, in TRANSITIONS order. @returns {{action:string, to:string}[]} */
+function allowedTransitions(current) {
+  return Object.entries(TRANSITIONS)
+    .filter(([, rule]) => rule.from.includes(current))
+    .map(([action, rule]) => ({ action, to: rule.to }));
 }
 
 /**
@@ -148,16 +156,17 @@ function buildDetail({ survey, days, branches, companies, devices, employees, vo
   const devicesById = new Map(devices.map((d) => [d.id, d]));
   const nameOf = new Map(employees.map((e) => [e.id, e.name]));
   const name = (u) => nameOf.get(u) || '';
-  const offOn = (u, date) => timeOff.some((t) => t.user_id === u && t.start_date <= date && date <= t.end_date);
-  const missing = (u, required) => {
-    const owned = new Set(userDevices[u] || []);
-    return required.filter((id) => !owned.has(id)).map((id) => devicesById.get(id)?.name ?? '');
-  };
+  const offOn = (u, date) => onTimeOff(timeOff, u, date);
+  const missing = (u, required) =>
+    missingDeviceIds(userDevices, u, required).map((devId) => devicesById.get(devId)?.name ?? '');
+  // Only employees vote; rows from anyone else (e.g. an admin, before admins were blocked) are ignored.
+  const employeeVotes = votes.filter((v) => nameOf.has(v.user_id));
+  const employeeResponses = responses.filter((r) => nameOf.has(r.user_id));
 
   const outDays = [...days].sort(byDate).map((d) => {
     const branch = branchesById.get(d.branch_id);
     const required = branch?.required_device_ids || [];
-    const dayVotes = votes.filter((v) => v.day_id === d.id).map((v) => v.user_id);
+    const dayVotes = employeeVotes.filter((v) => v.day_id === d.id).map((v) => v.user_id);
     const dayAssign = assignments.filter((a) => a.day_id === d.id);
     const assignedIds = new Set(dayAssign.map((a) => a.user_id));
     return {
@@ -186,15 +195,21 @@ function buildDetail({ survey, days, branches, companies, devices, employees, vo
         time_off: offOn(a.user_id, d.work_date),
         missing_devices: missing(a.user_id, required),
       })),
+      // Flags for every employee, so the assignment editor can tag anyone ticked by hand.
+      employee_flags: Object.fromEntries(employees.map((e) => [e.id, {
+        time_off: offOn(e.id, d.work_date),
+        missing_devices: missing(e.id, required),
+      }])),
     };
   });
 
-  const respondedIds = new Set(responses.map((r) => r.user_id));
+  const respondedIds = new Set(employeeResponses.map((r) => r.user_id));
   return {
     survey,
+    allowed_transitions: allowedTransitions(survey.status),
     days: outDays,
     employees: employees.map((e) => ({ id: e.id, name: e.name })),
-    answered: responses.map((r) => ({
+    answered: employeeResponses.map((r) => ({
       user_id: r.user_id,
       name: name(r.user_id),
       none_available: !!r.none_available,
@@ -204,10 +219,8 @@ function buildDetail({ survey, days, branches, companies, devices, employees, vo
   };
 }
 
-// A day edit that changes its date or branch invalidates votes and assignments.
-function dayEditClears(oldDay, patch) {
-  return (patch.work_date !== undefined && patch.work_date !== oldDay.work_date)
-    || (patch.branch_id !== undefined && patch.branch_id !== oldDay.branch_id);
-}
+// The "date or branch change clears votes + assignments" rule lives in the
+// screening_day_update DB function (supabase/migrations/20261203b_...), which
+// applies it atomically; the admin UI mirrors it to warn before saving.
 
-module.exports = { transition, diffAssignments, buildMine, buildDetail, dayEditClears, minusDays };
+module.exports = { transition, allowedTransitions, diffAssignments, buildMine, buildDetail, minusDays };

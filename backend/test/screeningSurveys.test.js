@@ -162,16 +162,45 @@ test('buildDetail: answered and not-answered employees', () => {
   assert.deepStrictEqual(out.not_answered, [{ user_id: 'b', name: 'בתיה' }]);
 });
 
-test('dayEditClears: only date or branch changes clear votes', () => {
-  const day = { work_date: '2026-12-10', branch_id: 'b1' };
-  assert.strictEqual(S.dayEditClears(day, { work_date: '2026-12-11' }), true);
-  assert.strictEqual(S.dayEditClears(day, { branch_id: 'b2' }), true);
-  assert.strictEqual(S.dayEditClears(day, { work_date: '2026-12-10', branch_id: 'b1', headcount: 4, note: 'x' }), false);
-  assert.strictEqual(S.dayEditClears(day, { headcount: 4 }), false);
-});
-
 test('diffAssignments: undefined test_count counts as null (no change)', () => {
   assert.deepStrictEqual(
     S.diffAssignments([{ user_id: 'a', test_count: null }], [{ user_id: 'a' }]),
     { added: [], removed: [], changed: [] });
+});
+
+test('allowedTransitions: the moves offered per status', () => {
+  assert.deepStrictEqual(S.allowedTransitions('draft'), [{ action: 'open', to: 'open' }]);
+  assert.deepStrictEqual(S.allowedTransitions('open'), [{ action: 'close', to: 'closed' }]);
+  assert.deepStrictEqual(S.allowedTransitions('closed'), [
+    { action: 'reopen', to: 'open' },
+    { action: 'publish', to: 'published' },
+  ]);
+  assert.deepStrictEqual(S.allowedTransitions('published'), []);
+});
+
+test('buildDetail: survey carries allowed_transitions for its status', () => {
+  const out = S.buildDetail(detailFixture());
+  assert.deepStrictEqual(out.allowed_transitions, [
+    { action: 'reopen', to: 'open' },
+    { action: 'publish', to: 'published' },
+  ]);
+});
+
+test('buildDetail: employee_flags per day for every employee, voters or not', () => {
+  const [d1, d2] = S.buildDetail(detailFixture()).days;
+  assert.deepStrictEqual(d1.employee_flags, {
+    a: { time_off: false, missing_devices: [] },
+    b: { time_off: true, missing_devices: ['אקו'] },
+    c: { time_off: false, missing_devices: ['אקו'] },
+  });
+  assert.deepStrictEqual(d2.employee_flags.b, { time_off: false, missing_devices: ['אקו'] });
+});
+
+test('buildDetail: votes and responses from non-employees (admins) are left out', () => {
+  const f = detailFixture();
+  f.votes.push({ day_id: 'd1', user_id: 'admin' });
+  f.responses.push({ survey_id: 's1', user_id: 'admin', none_available: false, updated_at: 't3' });
+  const out = S.buildDetail(f);
+  assert.deepStrictEqual(out.days[0].voters.map((v) => v.user_id), ['a', 'b']);
+  assert.deepStrictEqual(out.answered.map((r) => r.user_id), ['a', 'c']);
 });
