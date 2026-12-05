@@ -334,6 +334,7 @@ export default function PortalPage() {
                     source="manual"
                     submitLabel="שמור"
                     showLastUpdated
+                    scrollable={false}
                     onSubmitted={() => showToast('המכשירים עודכנו בהצלחה', 'success')}
                   />
                 </div>

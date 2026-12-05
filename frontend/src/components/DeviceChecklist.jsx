@@ -6,6 +6,9 @@ export default function DeviceChecklist({
   submitLabel = 'שלח',
   source = 'weekly',
   showLastUpdated = false,
+  // true: list capped in its own scroll box (for modals). false: list grows
+  // with the page and the save button sticks above the bottom nav.
+  scrollable = true,
 }) {
   const [catalog, setCatalog] = useState([]);
   const [selected, setSelected] = useState(new Set());
@@ -72,7 +75,7 @@ export default function DeviceChecklist({
           <p className="text-sm">אין עדיין מכשירים בקטלוג.</p>
         </div>
       ) : (
-        <div className="flex flex-col gap-2 max-h-72 overflow-y-auto">
+        <div className={`flex flex-col gap-2 ${scrollable ? 'max-h-72 overflow-y-auto overscroll-contain' : ''}`}>
           {catalog.map(device => (
             <label
               key={device.id}
@@ -99,7 +102,7 @@ export default function DeviceChecklist({
       <button
         onClick={submit}
         disabled={submitting || loading}
-        className="w-full flex items-center justify-center gap-1.5 text-sm font-semibold text-white brand-gradient px-4 py-3 rounded-full brand-shadow disabled:opacity-50"
+        className={`w-full flex items-center justify-center gap-1.5 text-sm font-semibold text-white brand-gradient px-4 py-3 rounded-full brand-shadow disabled:opacity-50 ${scrollable ? '' : 'sticky bottom-24 lg:bottom-4 z-10'}`}
       >
         <span className="material-symbols-outlined text-sm">{submitting ? 'hourglass_top' : 'check_circle'}</span>
         {submitting ? 'שומר…' : submitLabel}
