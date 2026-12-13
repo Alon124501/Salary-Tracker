@@ -4,7 +4,7 @@ const supabase = require('../supabase');
 const auth = require('../middleware/auth');
 const adminAuth = require('../middleware/adminAuth');
 const asyncHandler = require('../middleware/asyncHandler');
-const { runStockCheck, sendOrderEmail } = require('../lib/reorder');
+const { runStockCheck, setManualDraft, sendOrderEmail } = require('../lib/reorder');
 const { runReplyCheck } = require('../lib/supplierReplies');
 
 const router = express.Router();
@@ -361,6 +361,39 @@ router.post('/supplier-orders/check-now', auth, adminAuth, asyncHandler(async (r
 // POST /api/equipment/supplier-orders/check-replies — read supplier replies from the mailbox now
 router.post('/supplier-orders/check-replies', auth, adminAuth, asyncHandler(async (req, res) => {
   res.json(await runReplyCheck());
+}));
+
+const ManualOrderSchema = z.object({
+  supplier_id: z.string().uuid(),
+  lines: z.array(z.object({
+    catalog_id: z.string().uuid(),
+    qty_boxes: z.coerce.number().int().positive('כמות חייבת להיות מספר שלם חיובי'),
+  })).max(500),
+}).refine(b => new Set(b.lines.map(l => l.catalog_id)).size === b.lines.length,
+  { message: 'מוצר מופיע פעמיים' });
+
+// PUT /api/equipment/supplier-orders/manual — admin picked a supplier and ticked items: that
+// supplier's draft becomes exactly these lines (created if missing; empty lines cancel it).
+// Sending stays a separate, explicit step (send-email / mark-sent).
+router.put('/supplier-orders/manual', auth, adminAuth, asyncHandler(async (req, res) => {
+  const parsed = ManualOrderSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  const { supplier_id, lines } = parsed.data;
+
+  const { data: supplier, error } = await supabase
+    .from('suppliers').select('*').eq('id', supplier_id).maybeSingle();
+  if (error) return res.status(500).json({ error: error.message });
+  if (!supplier) return res.status(404).json({ error: 'ספק לא נמצא' });
+
+  let result;
+  try {
+    result = await setManualDraft(supplier_id, supplierSnapshot(supplier), lines);
+  } catch (err) {
+    if (err.status === 400) return res.status(400).json({ error: err.message });
+    throw err;
+  }
+  if (result.cancelled) return res.json({ cancelled: true });
+  res.json(await loadSupplierOrder(result.orderId));
 }));
 
 const QtySchema = z.object({

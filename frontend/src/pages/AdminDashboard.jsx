@@ -230,6 +230,13 @@ export default function AdminDashboard() {
   const [supplierForm, setSupplierForm] = useState(EMPTY_SUPPLIER_FORM);
   const [savingSupplier, setSavingSupplier] = useState(false);
   const supplierLabel = (s) => s.company_name || s.contact_name || 'ספק';
+  // Manual supplier order panel: pick a supplier, tick its products, set box quantities
+  const [manualOpen, setManualOpen] = useState(false);
+  const [manualSupplierId, setManualSupplierId] = useState('');
+  const [manualQty, setManualQty] = useState({}); // catalog_id -> qty string; key present = ticked
+  const [manualSaving, setManualSaving] = useState(false);
+  // Same key the backend groups drafts by (lib/reorder.js supplierKey)
+  const supplierOrderKey = (s) => s.email || s.whatsapp || s.company_id || s.contact_name || 'ספק לא מוגדר';
 
   // Time-off requests tab state
   const { data: timeOffRequests = [], setData: setTimeOffRequests, loading: timeOffLoading, error: timeOffError } =
@@ -539,6 +546,53 @@ export default function AdminDashboard() {
       win?.close();
       showToast(apiErrorMsg(err, 'שליחת ההזמנה נכשלה'));
     } finally { setComposerSending(false); }
+  }
+
+  function manualDraftFor(supplier) {
+    if (!supplier) return null;
+    const key = supplierOrderKey(supplier);
+    return supplierOrders.find(o => o.status === 'draft' && o.supplier_key === key) || null;
+  }
+
+  // Selecting a supplier pre-ticks whatever its open draft already holds
+  function selectManualSupplier(id) {
+    setManualSupplierId(id);
+    const draft = manualDraftFor(suppliers.find(s => s.id === id));
+    const linked = new Set(eqCatalog.filter(i => i.supplier_id === id).map(i => i.id));
+    const qty = {};
+    (draft?.supplier_order_items || []).forEach(i => {
+      if (linked.has(i.catalog_id)) qty[i.catalog_id] = String(i.qty_boxes);
+    });
+    setManualQty(qty);
+  }
+
+  function closeManualOrder() {
+    setManualOpen(false);
+    setManualSupplierId('');
+    setManualQty({});
+  }
+
+  // channel: 'email' | 'whatsapp' opens the send dialog after saving; null only saves the draft
+  async function submitManualOrder(channel) {
+    const lines = [];
+    for (const [catalog_id, val] of Object.entries(manualQty)) {
+      const n = Number(val);
+      if (!Number.isInteger(n) || n <= 0) {
+        const name = eqCatalog.find(i => i.id === catalog_id)?.name || '';
+        return showToast(`כמות לא תקינה עבור ${name}`);
+      }
+      lines.push({ catalog_id, qty_boxes: n });
+    }
+    setManualSaving(true);
+    try {
+      const { data } = await api.put('/equipment/supplier-orders/manual', { supplier_id: manualSupplierId, lines });
+      closeManualOrder();
+      loadSupplierOrders();
+      if (data?.cancelled) showToast('הטיוטה בוטלה', 'success');
+      else if (channel) setComposer({ order: data, items: data.supplier_order_items, channel, text: supplierOrderText(data, data.supplier_order_items) });
+      else showToast('הטיוטה נשמרה', 'success');
+    } catch (err) { showToast(apiErrorMsg(err, 'שמירת ההזמנה נכשלה')); }
+    finally { setManualSaving(false); }
   }
 
   async function receiveSupplierOrder(order) {
@@ -1084,6 +1138,150 @@ export default function AdminDashboard() {
   }
 
   // Supplier order card, shared by the live "הזמנות ספק" list and the read-only history.
+  // Manual order: supplier picker + that supplier's products (low stock first) with tick + box qty.
+  // The selection becomes the supplier's whole draft; the send buttons then open the send dialog.
+  function renderManualOrderPanel() {
+    const supplier = suppliers.find(s => s.id === manualSupplierId);
+    const draft = manualDraftFor(supplier);
+    const unassigned = eqCatalog.filter(i => !i.supplier_id).length;
+    const isLow = (i) => (i.stock_qty ?? 0) <= (i.reorder_threshold ?? 0); // same red rule as the catalog list
+    const items = eqCatalog
+      .filter(i => i.supplier_id === manualSupplierId)
+      .sort((a, b) => (isLow(b) - isLow(a)) || a.name.localeCompare(b.name, 'he'));
+    // catalog_id -> order number of a sent (not yet received) order holding it
+    const inSent = {};
+    supplierOrders.filter(o => o.status === 'sent').forEach(o =>
+      (o.supplier_order_items || []).forEach(i => { if (i.catalog_id) inSent[i.catalog_id] = o.order_number; }));
+    const ticked = Object.keys(manualQty);
+    const total = ticked.reduce((sum, id) => {
+      const item = eqCatalog.find(i => i.id === id);
+      return sum + (Number(item?.price_incl_vat) || 0) * (Number(manualQty[id]) || 0);
+    }, 0);
+    const canEmail = !!supplier?.email;
+    const canWhatsapp = !!(supplier?.whatsapp || supplier?.phone);
+    // Nothing ticked is only meaningful when it empties (cancels) an existing draft
+    const canSubmit = !!supplier && !manualSaving && (ticked.length > 0 || !!draft);
+    const toggle = (item) => setManualQty(q => {
+      const next = { ...q };
+      if (item.id in next) delete next[item.id];
+      else next[item.id] = String(item.reorder_qty_boxes || 1);
+      return next;
+    });
+
+    return (
+      <div className="bg-white rounded-2xl border border-purple-200 mb-4" style={{ boxShadow: '0 4px 14px rgba(139,53,217,0.10)' }}>
+        <div className="px-4 pt-4 pb-3 flex items-center justify-between gap-2">
+          <p className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
+            <span className="material-symbols-outlined text-base text-brand-purple">add_shopping_cart</span>
+            הזמנה חדשה מספק
+          </p>
+          <button onClick={closeManualOrder} className="w-9 h-9 flex items-center justify-center rounded-xl text-slate-400 hover:bg-slate-50" aria-label="סגור">
+            <span className="material-symbols-outlined text-base">close</span>
+          </button>
+        </div>
+
+        <div className="px-4 pb-3">
+          <select
+            value={manualSupplierId}
+            onChange={e => selectManualSupplier(e.target.value)}
+            className="w-full px-3 py-3 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:border-brand-purple"
+          >
+            <option value="">בחרו ספק…</option>
+            {suppliers.map(s => <option key={s.id} value={s.id}>{supplierLabel(s)}</option>)}
+          </select>
+          {unassigned > 0 && (
+            <p className="text-xs text-amber-600 mt-2">{unassigned} מוצרים ללא ספק משויך — שייכו אותם בקטלוג</p>
+          )}
+          {supplier && draft && (
+            <p className="text-xs text-slate-500 mt-2">לספק יש טיוטה פתוחה #{draft.order_number} — הבחירה כאן תעדכן אותה</p>
+          )}
+          {supplier && !canEmail && !canWhatsapp && (
+            <p className="text-xs text-red-600 mt-2">לספק אין אימייל/וואטסאפ — לא ניתן לשלוח</p>
+          )}
+        </div>
+
+        {supplier && (items.length === 0 ? (
+          <p className="text-sm text-slate-400 text-center py-6">אין מוצרים מקושרים לספק זה</p>
+        ) : (
+          <ul className="border-t border-slate-100 divide-y divide-slate-100">
+            {items.map(item => {
+              const on = item.id in manualQty;
+              const perBox = item.stock_unit === 'unit' && item.units_per_box > 1 ? item.units_per_box : null;
+              return (
+                <li key={item.id} className={`px-4 py-3 flex items-center gap-3 ${on ? 'bg-purple-50/50' : ''}`}>
+                  <button onClick={() => toggle(item)} className="flex items-center gap-3 flex-1 min-w-0 text-right" aria-pressed={on}>
+                    <span className={`material-symbols-outlined text-2xl shrink-0 ${on ? 'text-brand-purple' : 'text-slate-300'}`}>
+                      {on ? 'check_box' : 'check_box_outline_blank'}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-sm font-semibold text-slate-800 truncate">{item.name}</span>
+                      <span className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1">
+                        <span className={`text-xs font-bold px-2 py-0.5 rounded-lg ${isLow(item) ? 'bg-red-50 text-red-600' : 'bg-emerald-50 text-emerald-700'}`}>
+                          מלאי: {item.stock_qty ?? 0}
+                        </span>
+                        {item.sku && <span className="text-xs text-slate-400">{item.sku}</span>}
+                        {perBox && <span className="text-xs text-slate-400">{perBox} יח' בקרטון</span>}
+                        {inSent[item.id] && <span className="text-xs text-slate-400">כבר בהזמנה #{inSent[item.id]} (נשלחה)</span>}
+                      </span>
+                    </span>
+                  </button>
+                  {on && (
+                    <label className="flex flex-col items-center shrink-0">
+                      <input
+                        type="number" inputMode="numeric" min="1" step="1"
+                        value={manualQty[item.id]}
+                        onChange={e => setManualQty(q => ({ ...q, [item.id]: e.target.value }))}
+                        className="w-16 px-2 py-2 rounded-xl border border-slate-200 text-sm text-center focus:outline-none focus:border-brand-purple"
+                      />
+                      <span className="text-[10px] text-slate-400 mt-0.5">קרטונים</span>
+                    </label>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        ))}
+
+        {supplier && (
+          <div className="sticky bottom-0 bg-white border-t border-slate-100 rounded-b-2xl px-4 py-3">
+            <p className="text-xs text-slate-500 mb-2">
+              נבחרו {ticked.length}{total > 0 && ` · סה"כ משוער ₪${total.toLocaleString('he-IL', { maximumFractionDigits: 0 })}`}
+            </p>
+            {ticked.length === 0 && draft ? (
+              <button onClick={() => submitManualOrder(null)} disabled={!canSubmit}
+                className="w-full py-3 rounded-xl text-sm font-bold text-red-600 bg-red-50 active:scale-95 transition-all disabled:opacity-50">
+                בטל את הטיוטה #{draft.order_number}
+              </button>
+            ) : (
+              <div className="flex gap-2">
+                {canEmail && (
+                  <button onClick={() => submitManualOrder('email')} disabled={!canSubmit}
+                    className="flex-1 py-3 rounded-xl text-sm font-bold text-white brand-gradient active:scale-95 transition-all flex items-center justify-center gap-1.5 disabled:opacity-50">
+                    <span className="material-symbols-outlined text-base">mail</span>
+                    צור ושלח במייל
+                  </button>
+                )}
+                {canWhatsapp && (
+                  <button onClick={() => submitManualOrder('whatsapp')} disabled={!canSubmit}
+                    className="flex-1 py-3 rounded-xl text-sm font-bold text-white bg-emerald-500 active:scale-95 transition-all flex items-center justify-center gap-1.5 disabled:opacity-50">
+                    <span className="material-symbols-outlined text-base">chat</span>
+                    צור ושלח בוואטסאפ
+                  </button>
+                )}
+                {!canEmail && !canWhatsapp && (
+                  <button onClick={() => submitManualOrder(null)} disabled={!canSubmit}
+                    className="flex-1 py-3 rounded-xl text-sm font-bold text-white brand-gradient active:scale-95 transition-all disabled:opacity-50">
+                    צור טיוטה
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   function renderSupplierOrderCard(order, { history = false } = {}) {
       const busy = supplierBusyId === order.id;
       const isDraft = order.status === 'draft';
@@ -2972,8 +3170,16 @@ export default function AdminDashboard() {
           {eqSubTab === 'suppliers' && (
             <div>
               <div className="flex items-center justify-between mb-4 gap-3">
-                <p className="text-xs text-slate-400">בדיקה ידנית: 'בדוק מלאי עכשיו' מציג מוצרים מתחת לסף ויוצר טיוטות, 'בדוק תשובות' קורא תשובות ספקים מהמייל. שום הזמנה לא נשלחת בלי אישור.</p>
+                <p className="text-xs text-slate-400">'הזמנה חדשה' — בוחרים ספק ומסמנים מוצרים וכמויות. 'בדוק מלאי עכשיו' מציג מוצרים מתחת לסף ויוצר טיוטות, 'בדוק תשובות' קורא תשובות ספקים מהמייל. שום הזמנה לא נשלחת בלי אישור.</p>
                 <div className="flex gap-2 shrink-0 flex-wrap justify-end">
+                  <button
+                    onClick={() => (manualOpen ? closeManualOrder() : setManualOpen(true))}
+                    className="px-4 py-2.5 rounded-xl text-sm font-bold text-white brand-gradient active:scale-95 transition-all flex items-center gap-1.5"
+                    style={{ boxShadow: '0 4px 14px rgba(139,53,217,0.25)' }}
+                  >
+                    <span className="material-symbols-outlined text-base">add_shopping_cart</span>
+                    הזמנה חדשה
+                  </button>
                   <button
                     onClick={checkRepliesNow}
                     disabled={checkingReplies}
@@ -2993,6 +3199,7 @@ export default function AdminDashboard() {
                   </button>
                 </div>
               </div>
+              {manualOpen && renderManualOrderPanel()}
               {stockCheckResult && (
                 <div className={`rounded-2xl border p-4 mb-4 ${stockCheckResult.low.length ? 'bg-amber-50 border-amber-200' : 'bg-emerald-50 border-emerald-200'}`}>
                   <div className="flex items-center justify-between gap-2 mb-1">

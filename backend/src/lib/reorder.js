@@ -225,6 +225,110 @@ async function draftOrders(low) {
   return { alreadyOrdered, drafted };
 }
 
+const badRequest = (msg) => Object.assign(new Error(msg), { status: 400 });
+
+// Manual order: the admin picks a supplier and the exact lines they want. The supplier's open
+// draft (same supplier_key as the stock check uses) is synced to them: quantities are replaced,
+// unticked lines of this supplier's products are removed, new ones added. An empty selection cancels the
+// draft. Returns { orderId } or { cancelled: true }. No AI, no notification.
+async function setManualDraft(supplierId, snapshot, lines) {
+  const key = supplierKey(snapshot);
+  const ids = lines.map(l => l.catalog_id);
+
+  let catalog = [];
+  if (ids.length) {
+    const { data, error } = await supabase
+      .from('equipment_catalog')
+      .select('id, name, sku, supplier_id, price_incl_vat')
+      .in('id', ids);
+    if (error) throw new Error(error.message);
+    catalog = data || [];
+    if (catalog.length !== ids.length) throw badRequest('מוצר לא נמצא בקטלוג');
+    if (catalog.some(c => c.supplier_id !== supplierId)) throw badRequest('מוצר לא שייך לספק הנבחר');
+  }
+  const byId = new Map(catalog.map(c => [c.id, c]));
+
+  const { data: drafts, error: draftErr } = await supabase
+    .from('supplier_orders')
+    .select('id, supplier_order_items(id, catalog_id)')
+    .eq('status', 'draft')
+    .eq('supplier_key', key)
+    .order('created_at', { ascending: true })
+    .limit(1);
+  if (draftErr) throw new Error(draftErr.message);
+  const draft = drafts?.[0];
+
+  if (!draft && !lines.length) throw badRequest('לא נבחרו מוצרים');
+
+  let orderId = draft?.id;
+  if (!orderId) {
+    const { data: order, error } = await supabase
+      .from('supplier_orders')
+      .insert({ supplier_key: key, ...snapshot })
+      .select('id')
+      .single();
+    if (error) throw new Error(error.message);
+    orderId = order.id;
+  }
+
+  const existing = draft?.supplier_order_items || [];
+  const wanted = new Map(lines.map(l => [l.catalog_id, l.qty_boxes]));
+  const existingIds = new Set(existing.map(i => i.catalog_id));
+
+  // Unticked lines go, but only for products linked to this supplier (the ones the admin saw in
+  // the picker). Lines for deleted products or legacy items without supplier_id stay.
+  const { data: linked, error: linkedErr } = await supabase
+    .from('equipment_catalog').select('id').eq('supplier_id', supplierId);
+  if (linkedErr) throw new Error(linkedErr.message);
+  const linkedIds = new Set((linked || []).map(c => c.id));
+  const toDelete = existing
+    .filter(i => linkedIds.has(i.catalog_id) && !wanted.has(i.catalog_id))
+    .map(i => i.id);
+  if (toDelete.length) {
+    const { error } = await supabase.from('supplier_order_items').delete().in('id', toDelete);
+    if (error) throw new Error(error.message);
+  }
+
+  for (const item of existing) {
+    if (!item.catalog_id || !wanted.has(item.catalog_id)) continue;
+    const { error } = await supabase
+      .from('supplier_order_items')
+      .update({ qty_boxes: wanted.get(item.catalog_id) })
+      .eq('id', item.id);
+    if (error) throw new Error(error.message);
+  }
+
+  const toInsert = lines
+    .filter(l => !existingIds.has(l.catalog_id))
+    .map(l => {
+      const c = byId.get(l.catalog_id);
+      return {
+        order_id: orderId,
+        catalog_id: c.id,
+        name: c.name,
+        sku: c.sku,
+        rule_qty_boxes: l.qty_boxes,
+        ai_qty_boxes: null,
+        ai_reason: null,
+        qty_boxes: l.qty_boxes,
+        unit_price_incl_vat: c.price_incl_vat,
+      };
+    });
+  if (toInsert.length) {
+    const { error } = await supabase.from('supplier_order_items').insert(toInsert);
+    if (error) throw new Error(error.message);
+  }
+
+  const remaining = existing.length - toDelete.length + toInsert.length;
+  if (!remaining) {
+    const { error } = await supabase
+      .from('supplier_orders').update({ status: 'cancelled' }).eq('id', orderId).eq('status', 'draft');
+    if (error) throw new Error(error.message);
+    return { cancelled: true };
+  }
+  return { orderId };
+}
+
 const LOW_STATUS_LABEL = { new: 'טיוטה חדשה', open: 'כבר בהזמנה פתוחה' };
 
 // Push (short) + email (full list) to the one admin. Failures are logged, never thrown:
@@ -295,4 +399,4 @@ async function sendOrderEmail(order, items, customText) {
   });
 }
 
-module.exports = { runStockCheck, suggestQuantity, buildOrderText, sendOrderEmail, supplierKey, anthropic, AI_MODEL };
+module.exports = { runStockCheck, setManualDraft, suggestQuantity, buildOrderText, sendOrderEmail, supplierKey, anthropic, AI_MODEL };
