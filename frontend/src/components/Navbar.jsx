@@ -42,7 +42,7 @@ export default function Navbar() {
       style={{ boxShadow: '0 2px 12px rgba(0,0,0,0.06)' }}>
       <div className="flex items-center px-4 sm:px-6 py-2">
 
-        {/* Left: Logo + MPCHECK */}
+        {/* Right edge (RTL): Logo + MPCHECK */}
         <div className="flex items-center gap-2.5 cursor-pointer flex-shrink-0" onClick={() => navigate('/')}>
           <img src="/logo.png" alt="MPCHECK" className="w-9 h-9 rounded-xl object-contain" />
           <span className="text-base font-extrabold tracking-tight font-headline brand-gradient-text">MPCHECK</span>
@@ -73,8 +73,8 @@ export default function Navbar() {
           })}
         </div>
 
-        {/* Right: greeting + settings + logout */}
-        <div className="flex items-center gap-2 me-auto flex-shrink-0">
+        {/* Left edge (RTL): greeting + admin + settings + logout. ms-auto = space on the right side, pushing it left */}
+        <div className="flex items-center gap-2 ms-auto flex-shrink-0">
           {displayName && (
             <span className="text-sm font-semibold text-slate-600 hidden sm:block">
               שלום, <span className="brand-gradient-text">{displayName}</span>
