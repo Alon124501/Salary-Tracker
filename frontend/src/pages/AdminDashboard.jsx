@@ -20,6 +20,58 @@ function activityColor(shiftsPerWeek) {
   return 'bg-green-100 text-green-700';
 }
 
+// Serial-number label for a physical device unit: value, "ללא מספר" (admin marked none), or red "חסר".
+function UnitSerialBadge({ unit }) {
+  if (unit.serial_number) return <span className="text-sm font-semibold text-slate-800 break-all" dir="ltr">{unit.serial_number}</span>;
+  if (unit.no_serial) return <span className="text-xs font-semibold text-slate-400">ללא מספר סידורי</span>;
+  return <span className="text-xs font-bold px-2 py-0.5 rounded-lg bg-red-100 text-red-600">חסר מספר סידורי</span>;
+}
+
+// One unit row: serial (click to edit), "ללא מספר" toggle, holder label, plus caller-supplied action buttons.
+function DeviceUnitRow({ unit, holder, onPatch, children }) {
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(unit.serial_number || '');
+  function save() {
+    const v = value.trim();
+    setEditing(false);
+    if (v !== (unit.serial_number || '')) onPatch({ serial_number: v });
+  }
+  return (
+    <div className="flex items-center gap-2 py-2 border-b border-slate-50 last:border-0">
+      <div className="flex-1 min-w-0">
+        {editing ? (
+          <input
+            autoFocus
+            value={value}
+            maxLength={100}
+            dir="ltr"
+            onChange={e => setValue(e.target.value)}
+            onBlur={save}
+            onKeyDown={e => { if (e.key === 'Enter') save(); if (e.key === 'Escape') { setValue(unit.serial_number || ''); setEditing(false); } }}
+            placeholder="מספר סידורי"
+            className="w-full px-2 py-1 text-sm rounded-lg border border-slate-200 focus:border-brand-purple/50 focus:outline-none"
+          />
+        ) : (
+          <button type="button" onClick={() => { setValue(unit.serial_number || ''); setEditing(true); }} className="flex items-center gap-1 text-right" title="עריכת מספר סידורי">
+            <UnitSerialBadge unit={unit} />
+            <span className="material-symbols-outlined text-sm text-slate-300">edit</span>
+          </button>
+        )}
+        <div className="flex items-center gap-3 mt-0.5">
+          {holder && <span className="text-[11px] text-slate-400">{holder}</span>}
+          {!unit.serial_number && (
+            <label className="flex items-center gap-1 text-[11px] text-slate-500 cursor-pointer">
+              <input type="checkbox" checked={!!unit.no_serial} onChange={e => onPatch({ no_serial: e.target.checked })} />
+              אין למכשיר מספר סידורי
+            </label>
+          )}
+        </div>
+      </div>
+      {children}
+    </div>
+  );
+}
+
 const TABS = [
   { id: 'directory',    label: 'מדריך עובדים', icon: 'people' },
   { id: 'equipment',    label: 'ציוד',          icon: 'medical_services' },
@@ -249,6 +301,15 @@ export default function AdminDashboard() {
     useFetch('/devices/catalog', { enabled: activeTab === 'equipment' || activeTab === 'faq' });
   const [devSubTab, setDevSubTab] = useState('grid');
   const [newDeviceName, setNewDeviceName] = useState('');
+  // Physical device units (serial numbers). assigned_user_id null = warehouse (מחסן).
+  const { data: deviceUnits = [], setData: setDeviceUnits } =
+    useFetch('/devices/units', { enabled: activeTab === 'equipment' });
+  const [unitModal, setUnitModal] = useState(null); // { userId, deviceId }
+  const [unitModalSerial, setUnitModalSerial] = useState('');
+  const [unitModalNoSerial, setUnitModalNoSerial] = useState(false);
+  const [expandedDeviceId, setExpandedDeviceId] = useState(null);
+  const [catalogUnitSerial, setCatalogUnitSerial] = useState('');
+  const [catalogUnitNoSerial, setCatalogUnitNoSerial] = useState(false);
 
   // Directory drawer state
   const [selectedUser, setSelectedUser] = useState(null);
@@ -668,10 +729,84 @@ export default function AdminDashboard() {
   }
 
   async function deleteDeviceCatalogItem(id) {
+    const item = deviceCatalog.find(d => d.id === id);
+    const unitCount = deviceUnits.filter(u => u.device_id === id).length;
+    const msg = `למחוק את המכשיר ${item?.name || ''} מהקטלוג?`
+      + (unitCount ? ` יימחקו גם ${unitCount} יחידות (כולל מספרים סידוריים).` : '');
+    if (!confirm(msg)) return;
     try {
       await api.delete(`/devices/catalog/${id}`);
       loadDeviceCatalog();
+      applyUnits(prev => prev.filter(u => u.device_id !== id));
     } catch (err) { showToast(err?.response?.data?.error || 'מחיקת המכשיר נכשלה'); }
+  }
+
+  // ── Device unit actions ─────────────────────────────────────────────────
+  // Updates the units list and mirrors it onto users[].units (the drawer's read-only list).
+  function applyUnits(updater) {
+    const next = updater(deviceUnits || []);
+    const nameById = new Map(deviceCatalog.map(d => [d.id, d.name]));
+    setDeviceUnits(next);
+    setUsers(prevUsers => (prevUsers || []).map(u => ({
+      ...u,
+      units: next.filter(x => x.assigned_user_id === u.id)
+        .map(x => ({ id: x.id, device_id: x.device_id, name: nameById.get(x.device_id) || '', serial_number: x.serial_number, no_serial: x.no_serial })),
+    })));
+  }
+
+  function userLabel(userId) {
+    const u = users.find(x => x.id === userId);
+    if (!u) return 'עובד';
+    return `${u.first_name || ''} ${u.last_name || ''}`.trim() || u.username;
+  }
+
+  async function createUnit(fields) {
+    try {
+      const { data } = await api.post('/devices/units', fields);
+      applyUnits(prev => [...prev, data]);
+      return true;
+    } catch (err) { showToast(err?.response?.data?.error || 'הוספת היחידה נכשלה'); return false; }
+  }
+
+  async function patchUnit(id, fields) {
+    try {
+      const { data } = await api.patch(`/devices/units/${id}`, fields);
+      applyUnits(prev => prev.map(u => (u.id === id ? data : u)));
+    } catch (err) { showToast(err?.response?.data?.error || 'עדכון היחידה נכשל'); }
+  }
+
+  async function deleteUnit(unit) {
+    const label = unit.serial_number ? `מספר סידורי ${unit.serial_number}` : 'ללא מספר סידורי';
+    if (!confirm(`למחוק לצמיתות את היחידה (${label})? לאחסון במחסן השתמשו ב"החזר למחסן".`)) return;
+    try {
+      await api.delete(`/devices/units/${unit.id}`);
+      applyUnits(prev => prev.filter(u => u.id !== unit.id));
+    } catch (err) { showToast(err?.response?.data?.error || 'מחיקת היחידה נכשלה'); }
+  }
+
+  function openUnitModal(userId, deviceId) {
+    setUnitModalSerial('');
+    setUnitModalNoSerial(false);
+    setUnitModal({ userId, deviceId });
+  }
+
+  async function addUnitFromModal() {
+    const serial = unitModalSerial.trim();
+    const ok = await createUnit({
+      device_id: unitModal.deviceId,
+      assigned_user_id: unitModal.userId,
+      ...(serial ? { serial_number: serial } : { no_serial: unitModalNoSerial }),
+    });
+    if (ok) { setUnitModalSerial(''); setUnitModalNoSerial(false); }
+  }
+
+  async function addUnitToWarehouse(deviceId) {
+    const serial = catalogUnitSerial.trim();
+    const ok = await createUnit({
+      device_id: deviceId,
+      ...(serial ? { serial_number: serial } : { no_serial: catalogUnitNoSerial }),
+    });
+    if (ok) { setCatalogUnitSerial(''); setCatalogUnitNoSerial(false); }
   }
 
   async function deleteEmployee(user) {
@@ -1577,12 +1712,22 @@ export default function AdminDashboard() {
                         <td className={`sticky right-0 z-10 ${rowBg} px-3 py-2.5 font-semibold text-slate-800 whitespace-nowrap`}>{name}</td>
                         {deviceCatalog.map(device => {
                           const has = u.devices.some(d => d.id === device.id);
+                          const cellUnits = deviceUnits.filter(x => x.device_id === device.id && x.assigned_user_id === u.id);
+                          const missingSerial = cellUnits.some(x => !x.serial_number && !x.no_serial);
+                          const mismatch = has && cellUnits.length === 0
+                            ? 'העובד דיווח שיש לו אך אין יחידה משויכת'
+                            : !has && cellUnits.length > 0 ? 'יש יחידה משויכת אך העובד לא דיווח עליה' : null;
                           return (
                             <td key={device.id} className="px-3 py-2.5 text-center">
                               <button
-                                onClick={() => toggleDevice(u.id, device, has)}
-                                className={`px-2 py-1 rounded-lg text-[11px] font-bold transition-all active:scale-95 ${has ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-600'}`}
-                              >{has ? 'כן' : 'לא'}</button>
+                                onClick={() => openUnitModal(u.id, device.id)}
+                                title={[mismatch, missingSerial && 'חסר מספר סידורי'].filter(Boolean).join(' · ') || undefined}
+                                className={`relative inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold transition-all active:scale-95 ${has ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-600'} ${mismatch ? 'ring-2 ring-amber-400' : ''}`}
+                              >
+                                {has ? 'כן' : 'לא'}
+                                {cellUnits.length > 0 && <span className="text-[10px] font-semibold opacity-70">{cellUnits.length} יח׳</span>}
+                                {missingSerial && <span className="absolute -top-1 -left-1 w-2.5 h-2.5 rounded-full bg-red-500 border border-white" />}
+                              </button>
                             </td>
                           );
                         })}
@@ -1637,18 +1782,84 @@ export default function AdminDashboard() {
                 </div>
               ) : (
                 <div className="flex flex-col gap-2">
-                  {deviceCatalog.map(item => (
-                    <div key={item.id} className="bg-white rounded-2xl border border-slate-100 px-4 py-3.5 flex items-center justify-between"
+                  {deviceCatalog.map(item => {
+                    const itemUnits = deviceUnits.filter(x => x.device_id === item.id);
+                    const inWarehouse = itemUnits.filter(x => !x.assigned_user_id).length;
+                    const missing = itemUnits.filter(x => !x.serial_number && !x.no_serial).length;
+                    const expanded = expandedDeviceId === item.id;
+                    return (
+                    <div key={item.id} className="bg-white rounded-2xl border border-slate-100"
                       style={{ boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
-                      <p className="text-sm font-semibold text-slate-800">{item.name}</p>
+                      <div className="px-4 py-3.5 flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => { setExpandedDeviceId(expanded ? null : item.id); setCatalogUnitSerial(''); setCatalogUnitNoSerial(false); }}
+                        className="flex-1 flex items-center gap-2 text-right min-w-0"
+                      >
+                        <span className="material-symbols-outlined text-base text-slate-400">{expanded ? 'expand_less' : 'expand_more'}</span>
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-slate-800">{item.name}</p>
+                          <p className="text-[11px] text-slate-400">
+                            {itemUnits.length} יחידות · {inWarehouse} במחסן
+                            {missing > 0 && <span className="text-red-500 font-semibold"> · {missing} חסר מספר סידורי</span>}
+                          </p>
+                        </div>
+                      </button>
                       <button
                         onClick={() => deleteDeviceCatalogItem(item.id)}
                         className="w-8 h-8 flex items-center justify-center rounded-xl text-slate-400 hover:text-red-500 hover:bg-red-50 transition-all"
                       >
                         <span className="material-symbols-outlined text-base">delete</span>
                       </button>
+                      </div>
+                      {expanded && (
+                        <div className="px-4 pb-3 border-t border-slate-100">
+                          {itemUnits.length === 0 && <p className="text-xs text-slate-400 py-3">אין עדיין יחידות למכשיר זה</p>}
+                          {itemUnits.map(unit => (
+                            <DeviceUnitRow
+                              key={unit.id}
+                              unit={unit}
+                              holder={unit.assigned_user_id ? `אצל ${userLabel(unit.assigned_user_id)}` : 'מחסן'}
+                              onPatch={fields => patchUnit(unit.id, fields)}
+                            >
+                              {unit.assigned_user_id && (
+                                <button onClick={() => patchUnit(unit.id, { assigned_user_id: null })} title="החזר למחסן"
+                                  className="w-8 h-8 flex items-center justify-center rounded-xl text-slate-400 hover:text-brand-purple hover:bg-purple-50 transition-all">
+                                  <span className="material-symbols-outlined text-base">warehouse</span>
+                                </button>
+                              )}
+                              <button onClick={() => deleteUnit(unit)} title="מחיקת יחידה"
+                                className="w-8 h-8 flex items-center justify-center rounded-xl text-slate-400 hover:text-red-500 hover:bg-red-50 transition-all">
+                                <span className="material-symbols-outlined text-base">delete</span>
+                              </button>
+                            </DeviceUnitRow>
+                          ))}
+                          <div className="flex items-center gap-2 pt-3">
+                            <input
+                              type="text"
+                              value={catalogUnitSerial}
+                              maxLength={100}
+                              onChange={e => setCatalogUnitSerial(e.target.value)}
+                              onKeyDown={e => e.key === 'Enter' && addUnitToWarehouse(item.id)}
+                              placeholder="מספר סידורי ליחידה חדשה..."
+                              disabled={catalogUnitNoSerial}
+                              className="flex-1 min-w-0 px-3 py-2 text-sm rounded-xl border border-slate-200 focus:border-brand-purple/50 focus:outline-none bg-white disabled:bg-slate-50"
+                            />
+                            <button onClick={() => addUnitToWarehouse(item.id)}
+                              className="px-3 py-2 rounded-xl text-xs font-bold text-white brand-gradient active:scale-95 transition-all whitespace-nowrap">
+                              הוסף למחסן
+                            </button>
+                          </div>
+                          <label className="flex items-center gap-1 text-[11px] text-slate-500 cursor-pointer mt-1.5">
+                            <input type="checkbox" checked={catalogUnitNoSerial}
+                              onChange={e => { setCatalogUnitNoSerial(e.target.checked); if (e.target.checked) setCatalogUnitSerial(''); }} />
+                            אין למכשיר מספר סידורי
+                          </label>
+                        </div>
+                      )}
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -3456,6 +3667,108 @@ export default function AdminDashboard() {
 
       {/* ── Equipment Order Modal ──────────────────────────────────────── */}
       {/* Completed order detail (history, read-only) */}
+      {/* ── Device units modal (employee × device type) ── */}
+      <AnimatedModal open={!!unitModal} onBackdropClick={() => setUnitModal(null)} zIndex={40}>
+        {unitModal && (() => {
+          const device = deviceCatalog.find(d => d.id === unitModal.deviceId);
+          const user = users.find(u => u.id === unitModal.userId);
+          if (!device || !user) return null;
+          const has = user.devices.some(d => d.id === device.id);
+          const mine = deviceUnits.filter(x => x.device_id === device.id && x.assigned_user_id === user.id);
+          const others = deviceUnits.filter(x => x.device_id === device.id && x.assigned_user_id !== user.id)
+            .sort((a, b) => (a.assigned_user_id ? 1 : 0) - (b.assigned_user_id ? 1 : 0));
+          return (
+            <div className="relative z-50 bg-white rounded-3xl w-[min(28rem,calc(100vw-2rem))] shadow-2xl" style={{ maxHeight: '85vh', display: 'flex', flexDirection: 'column' }}>
+              <div className="px-5 py-4 flex items-center justify-between border-b border-slate-100 flex-shrink-0">
+                <div>
+                  <h2 className="text-base font-extrabold text-slate-900">{device.name}</h2>
+                  <p className="text-xs text-slate-400 mt-0.5">{userLabel(user.id)}</p>
+                </div>
+                <button onClick={() => setUnitModal(null)} className="w-8 h-8 flex items-center justify-center rounded-xl bg-slate-100 text-slate-500">
+                  <span className="material-symbols-outlined text-base">close</span>
+                </button>
+              </div>
+              <div className="overflow-y-auto flex-1 px-5 py-4 space-y-5">
+                <section className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-semibold text-slate-800">דיווח העובד</p>
+                    <p className="text-[11px] text-slate-400">האם העובד מחזיק במכשיר מסוג זה</p>
+                  </div>
+                  <button
+                    onClick={() => toggleDevice(user.id, device, has)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all active:scale-95 ${has ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-600'}`}
+                  >{has ? 'כן' : 'לא'}</button>
+                </section>
+
+                <section>
+                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">יחידות אצל העובד</p>
+                  {has !== (mine.length > 0) && (
+                    <p className="text-[11px] font-semibold text-amber-700 bg-amber-50 rounded-lg px-2 py-1 mb-1">
+                      {has ? 'העובד דיווח שיש לו אך אין יחידה משויכת' : 'יש יחידה משויכת אך העובד לא דיווח עליה'}
+                    </p>
+                  )}
+                  {mine.length === 0 && <p className="text-xs text-slate-400 py-2">אין יחידות משויכות</p>}
+                  {mine.map(unit => (
+                    <DeviceUnitRow key={unit.id} unit={unit} onPatch={fields => patchUnit(unit.id, fields)}>
+                      <button onClick={() => patchUnit(unit.id, { assigned_user_id: null })}
+                        className="px-2 py-1 rounded-lg text-[11px] font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 transition-all whitespace-nowrap">
+                        החזר למחסן
+                      </button>
+                      <button onClick={() => deleteUnit(unit)} title="מחיקת יחידה"
+                        className="w-8 h-8 flex items-center justify-center rounded-xl text-slate-400 hover:text-red-500 hover:bg-red-50 transition-all">
+                        <span className="material-symbols-outlined text-base">delete</span>
+                      </button>
+                    </DeviceUnitRow>
+                  ))}
+                </section>
+
+                <section>
+                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">שיוך יחידה קיימת</p>
+                  {others.length === 0 && <p className="text-xs text-slate-400 py-2">אין יחידות נוספות מסוג זה</p>}
+                  {others.map(unit => (
+                    <div key={unit.id} className="flex items-center gap-2 py-2 border-b border-slate-50 last:border-0">
+                      <div className="flex-1 min-w-0">
+                        <UnitSerialBadge unit={unit} />
+                        <p className="text-[11px] text-slate-400">{unit.assigned_user_id ? `אצל ${userLabel(unit.assigned_user_id)}` : 'מחסן'}</p>
+                      </div>
+                      <button onClick={() => patchUnit(unit.id, { assigned_user_id: user.id })}
+                        className="px-2 py-1 rounded-lg text-[11px] font-bold text-brand-purple bg-purple-50 hover:bg-purple-100 transition-all whitespace-nowrap">
+                        {unit.assigned_user_id ? 'העבר לעובד' : 'שייך'}
+                      </button>
+                    </div>
+                  ))}
+                </section>
+
+                <section>
+                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">יחידה חדשה</p>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={unitModalSerial}
+                      maxLength={100}
+                      onChange={e => setUnitModalSerial(e.target.value)}
+                      onKeyDown={e => e.key === 'Enter' && addUnitFromModal()}
+                      placeholder="מספר סידורי..."
+                      disabled={unitModalNoSerial}
+                      className="flex-1 min-w-0 px-3 py-2 text-sm rounded-xl border border-slate-200 focus:border-brand-purple/50 focus:outline-none bg-white disabled:bg-slate-50"
+                    />
+                    <button onClick={addUnitFromModal}
+                      className="px-3 py-2 rounded-xl text-xs font-bold text-white brand-gradient active:scale-95 transition-all whitespace-nowrap">
+                      הוספה
+                    </button>
+                  </div>
+                  <label className="flex items-center gap-1 text-[11px] text-slate-500 cursor-pointer mt-1.5">
+                    <input type="checkbox" checked={unitModalNoSerial}
+                      onChange={e => { setUnitModalNoSerial(e.target.checked); if (e.target.checked) setUnitModalSerial(''); }} />
+                    אין למכשיר מספר סידורי
+                  </label>
+                </section>
+              </div>
+            </div>
+          );
+        })()}
+      </AnimatedModal>
+
       <AnimatedModal open={!!eqHistoryModal} onBackdropClick={() => setEqHistoryModal(null)} zIndex={40}>
         {eqHistoryModal && (
           <div className="relative z-50 bg-white rounded-3xl w-full max-w-md shadow-2xl" style={{ maxHeight: '80vh', display: 'flex', flexDirection: 'column' }}>
@@ -3876,6 +4189,20 @@ export default function AdminDashboard() {
                     מוסמך אקו
                   </span>
                 </div>
+                {(selectedUser.units || []).length > 0 && (
+                  <div className="mt-3 space-y-1">
+                    <p className="text-[11px] font-semibold text-slate-500">יחידות משויכות</p>
+                    {selectedUser.units.map(u => (
+                      <p key={u.id} className="text-xs text-slate-700">
+                        {u.name} — {u.serial_number
+                          ? <span dir="ltr">{u.serial_number}</span>
+                          : u.no_serial
+                            ? <span className="text-slate-400">ללא מספר סידורי</span>
+                            : <span className="font-bold text-red-600">חסר מספר סידורי</span>}
+                      </p>
+                    ))}
+                  </div>
+                )}
               </section>
             </div>
             <div className="px-5 py-4 border-t border-slate-100 flex-shrink-0 flex items-center gap-3">

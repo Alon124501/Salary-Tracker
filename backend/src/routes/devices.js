@@ -66,6 +66,83 @@ router.delete('/catalog/:id', auth, adminAuth, asyncHandler(async (req, res) => 
   res.json({ success: true });
 }));
 
+// ── Device units (physical units by serial number) — admin ────────────────
+const UNIT_SELECT = 'id, device_id, serial_number, no_serial, assigned_user_id, created_at';
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// Validates the editable unit fields present in body. Returns { updates } or { error }.
+function parseUnitFields(body) {
+  const updates = {};
+  if (body.serial_number !== undefined) {
+    if (body.serial_number !== null && typeof body.serial_number !== 'string')
+      return { error: 'מספר סידורי לא תקין' };
+    const serial = (body.serial_number || '').trim();
+    if (serial.length > 100) return { error: 'מספר סידורי ארוך מדי' };
+    updates.serial_number = serial || null;
+    if (serial) updates.no_serial = false;
+  }
+  if (body.no_serial !== undefined && updates.no_serial === undefined) {
+    updates.no_serial = body.no_serial === true;
+    if (updates.no_serial) updates.serial_number = null;
+  }
+  if (body.assigned_user_id !== undefined) {
+    if (body.assigned_user_id !== null && !UUID_RE.test(String(body.assigned_user_id)))
+      return { error: 'מזהה עובד לא תקין' };
+    updates.assigned_user_id = body.assigned_user_id || null;
+  }
+  return { updates };
+}
+
+// GET /api/devices/units — admin
+router.get('/units', auth, adminAuth, asyncHandler(async (req, res) => {
+  const { data, error } = await supabase
+    .from('device_units')
+    .select(UNIT_SELECT)
+    .order('created_at', { ascending: true });
+  if (error) return res.status(500).json({ error: error.message });
+  res.json(data || []);
+}));
+
+// POST /api/devices/units — admin; assigned_user_id omitted/null = warehouse
+router.post('/units', auth, adminAuth, asyncHandler(async (req, res) => {
+  const { device_id } = req.body;
+  if (!device_id || !UUID_RE.test(String(device_id))) return res.status(400).json({ error: 'נדרש מזהה מכשיר' });
+  const { updates, error: vErr } = parseUnitFields(req.body);
+  if (vErr) return res.status(400).json({ error: vErr });
+
+  const { data, error } = await supabase
+    .from('device_units')
+    .insert({ device_id, ...updates })
+    .select(UNIT_SELECT)
+    .single();
+  if (error) return res.status(500).json({ error: error.message });
+  res.json(data);
+}));
+
+// PATCH /api/devices/units/:id — admin; edit serial / no_serial / holder (null = return to warehouse)
+router.patch('/units/:id', auth, adminAuth, asyncHandler(async (req, res) => {
+  const { updates, error: vErr } = parseUnitFields(req.body);
+  if (vErr) return res.status(400).json({ error: vErr });
+  if (Object.keys(updates).length === 0) return res.status(400).json({ error: 'לא סופקו שדות תקינים' });
+
+  const { data, error } = await supabase
+    .from('device_units')
+    .update(updates)
+    .eq('id', req.params.id)
+    .select(UNIT_SELECT)
+    .maybeSingle();
+  if (error) return res.status(500).json({ error: error.message });
+  if (!data) return res.status(404).json({ error: 'יחידה לא נמצאה' });
+  res.json(data);
+}));
+
+// DELETE /api/devices/units/:id — admin; permanent (lost/broken unit)
+router.delete('/units/:id', auth, adminAuth, asyncHandler(async (req, res) => {
+  const { error } = await supabase.from('device_units').delete().eq('id', req.params.id);
+  if (error) return res.status(500).json({ error: error.message });
+  res.json({ success: true });
+}));
+
 // GET /api/devices/mine — authenticated employee
 router.get('/mine', auth, asyncHandler(async (req, res) => {
   const week = currentWeek();

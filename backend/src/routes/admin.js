@@ -23,14 +23,25 @@ const PROFILE_SELECT = 'first_name, last_name, username';
 
 // GET /api/admin/users
 router.get('/users', asyncHandler(async (req, res) => {
-  const [{ data: profiles, error }, { data: devices, error: devErr }, { data: reports, error: repErr }] = await Promise.all([
+  const [{ data: profiles, error }, { data: devices, error: devErr }, { data: reports, error: repErr }, { data: units, error: unitErr }] = await Promise.all([
     supabase.rpc('get_all_profiles'),
     supabase.from('user_devices').select('user_id, device_id, device_catalog(id, name)'),
     supabase.from('equipment_reports').select('user_id, submitted_at'),
+    supabase.from('device_units').select('id, device_id, serial_number, no_serial, assigned_user_id, device_catalog(name)')
+      .not('assigned_user_id', 'is', null).order('created_at', { ascending: true }),
   ]);
   if (error)  return res.status(500).json({ error: error.message });
   if (devErr) return res.status(500).json({ error: devErr.message });
   if (repErr) return res.status(500).json({ error: repErr.message });
+  if (unitErr) return res.status(500).json({ error: unitErr.message });
+
+  const unitsByUser = {};
+  for (const u of units || []) {
+    (unitsByUser[u.assigned_user_id] ||= []).push({
+      id: u.id, device_id: u.device_id, name: u.device_catalog?.name || '',
+      serial_number: u.serial_number, no_serial: u.no_serial,
+    });
+  }
 
   const devicesByUser = {};
   for (const d of devices || []) {
@@ -57,6 +68,7 @@ router.get('/users', asyncHandler(async (req, res) => {
       ...p,
       profession_document_signed_url: doc_url,
       devices: devicesByUser[p.id] || [],
+      units: unitsByUser[p.id] || [],
       last_reported: lastReportByUser[p.id] || null,
     };
   }));
