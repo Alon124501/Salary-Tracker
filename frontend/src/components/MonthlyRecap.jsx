@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import AnimatedModal from './AnimatedModal.jsx';
+import { ListSkeleton } from './Skeleton.jsx';
 
 export function monthLabel(month) {
   return new Date(`${month}-15T12:00:00`).toLocaleDateString('he-IL', { month: 'long', year: 'numeric' });
@@ -301,9 +302,7 @@ export default function MonthlyRecap({ data, loadDrilldown }) {
             </div>
             <div className="overflow-auto p-3">
               {drill.loading ? (
-                <div className="flex justify-center py-10">
-                  <span className="material-symbols-outlined text-3xl text-slate-300 animate-spin">progress_activity</span>
-                </div>
+                <ListSkeleton rows={3} />
               ) : drill.error ? (
                 <p className="text-sm text-rose-600 text-center py-6">{drill.error}</p>
               ) : drill.days.length === 0 ? (

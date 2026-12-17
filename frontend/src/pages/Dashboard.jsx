@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../api.js';
+import { Bone, ListSkeleton } from '../components/Skeleton.jsx';
 import DeviceRecapModal from '../components/DeviceRecapModal.jsx';
 import { useFetch } from '../hooks/useFetch.js';
 import { useHideOnScroll } from '../hooks/useHideOnScroll.js';
@@ -31,6 +32,8 @@ export default function Dashboard() {
   const [month, setMonth] = useState(currentMonth());
   const [entries, setEntries] = useState([]);
   const [summary, setSummary] = useState(null);
+  const [loadedMonth, setLoadedMonth] = useState(null); // month whose data is on screen
+  const dataLoading = loadedMonth !== month;
   const [notifications, setNotifications] = useState([]);
   const [showRecapModal, setShowRecapModal] = useState(false);
   const [showPushBanner, setShowPushBanner] = useState(
@@ -44,6 +47,7 @@ export default function Dashboard() {
   }, []);
 
   async function loadData() {
+    const requested = month;
     try {
       const [entriesRes, summaryRes] = await Promise.all([
         api.get(`/entries?month=${month}`),
@@ -52,6 +56,7 @@ export default function Dashboard() {
       setEntries(entriesRes.data);
       setSummary(summaryRes.data);
     } catch {}
+    finally { setLoadedMonth(requested); }
   }
 
   async function downloadExcel() {
@@ -319,6 +324,31 @@ export default function Dashboard() {
           <span className="material-symbols-outlined text-brand-purple" style={{ fontVariationSettings: "'FILL' 1" }}>summarize</span>
           סיכום חודשי
         </h2>
+        {dataLoading ? (
+          <div role="status" aria-label="טוען..." className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            {/* hero "סה״כ בדיקות" card */}
+            <div className="col-span-2 lg:col-span-4 p-6 rounded-2xl bg-slate-200/50 animate-pulse motion-reduce:animate-none">
+              <div className="flex justify-between items-start mb-5">
+                <div className="flex flex-col gap-3">
+                  <Bone className="h-3 w-20 bg-slate-300/60" />
+                  <Bone className="h-12 w-16 bg-slate-300/60" />
+                </div>
+                <Bone className="w-11 h-11 rounded-xl bg-slate-300/60" />
+              </div>
+              <div className="pt-4 border-t border-slate-300/40">
+                <Bone className="h-3 w-24 bg-slate-300/60" />
+              </div>
+            </div>
+            {/* 6 stat tiles: ק״מ, הוצאות, משרד, סקר, ביטוח, השלמה */}
+            {[0, 1, 2, 3, 4, 5].map(i => (
+              <div key={i} className="bg-white p-4 rounded-2xl shadow-card border border-slate-100">
+                <Bone className="w-9 h-9 rounded-xl mb-3" />
+                <Bone className="h-2.5 w-16 mb-2" />
+                <Bone className="h-7 w-20" />
+              </div>
+            ))}
+          </div>
+        ) : (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
 
           {/* Total tests hero card */}
@@ -411,6 +441,7 @@ export default function Dashboard() {
             </div>
           )}
         </div>
+        )}
       </section>
 
       {/* Daily Entries */}
@@ -420,7 +451,9 @@ export default function Dashboard() {
           רישומים יומיים
         </h2>
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-          {entries.length === 0 ? (
+          {dataLoading ? (
+            <ListSkeleton rows={4} padding="p-4" leadSize="w-11 h-11" trail="two-icons" className="lg:col-span-2 lg:grid lg:grid-cols-2" />
+          ) : entries.length === 0 ? (
             <div className="col-span-2 flex flex-col items-center justify-center py-16 gap-3 text-slate-400">
               <span className="material-symbols-outlined text-5xl opacity-30">event_busy</span>
               <p className="text-sm font-medium">אין רישומים לחודש זה</p>

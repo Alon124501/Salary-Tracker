@@ -13,6 +13,7 @@ import SwipeableTabsGroup from '../components/SwipeableTabsGroup.jsx';
 import AnimatedModal from '../components/AnimatedModal.jsx';
 import DeviceChecklist from '../components/DeviceChecklist.jsx';
 import ScreeningDaysEmployee from '../components/ScreeningDaysEmployee.jsx';
+import { CredentialSkeleton, FaqSkeleton, ListSkeleton, SectionTitleSkeleton, SkeletonGroup } from '../components/Skeleton.jsx';
 
 const CATEGORIES = [
   { id: 'insurance', label: 'בדיקות ביטוח' },
@@ -225,9 +226,14 @@ export default function PortalPage() {
         </div>
 
         {loading ? (
-          <div className="flex justify-center py-16">
-            <span className="material-symbols-outlined text-4xl text-slate-300 animate-spin">progress_activity</span>
-          </div>
+          tab === 'faq' ? <FaqSkeleton /> : (
+            <SkeletonGroup className="mb-8">
+              <SectionTitleSkeleton />
+              {tab === 'apps' ? <CredentialSkeleton />
+                : tab === 'contacts' ? <ListSkeleton lead="circle" lines={3} trail="pill" />
+                : <ListSkeleton lead={null} lines={1} trail="pill" />}
+            </SkeletonGroup>
+          )
         ) : (
           <SwipeableTabsGroup>
             {/* ── Applications ── */}
@@ -349,9 +355,7 @@ export default function PortalPage() {
                   הזמנת ציוד
                 </h2>
                 {eqCatalogLoading ? (
-                  <div className="flex justify-center py-10">
-                    <span className="material-symbols-outlined text-3xl text-slate-300 animate-spin">progress_activity</span>
-                  </div>
+                  <ListSkeleton rows={4} lead={null} lines={1} trail="pill" />
                 ) : eqCatalog.length === 0 ? (
                   <div className="bg-white rounded-2xl border border-slate-100 py-10 flex flex-col items-center gap-2 text-slate-400"
                     style={{ boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
@@ -485,9 +489,7 @@ export default function PortalPage() {
 
                 <h3 className="text-sm font-extrabold text-slate-700 mb-3 px-1">הבקשות שלי</h3>
                 {myTimeOffLoading ? (
-                  <div className="flex justify-center py-10">
-                    <span className="material-symbols-outlined text-3xl text-slate-300 animate-spin">progress_activity</span>
-                  </div>
+                  <ListSkeleton rows={3} lead={null} lines={2} trail="pill" />
                 ) : myTimeOff.length === 0 ? (
                   <div className="bg-white rounded-2xl border border-slate-100 py-8 flex flex-col items-center gap-2 text-slate-400"
                     style={{ boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
@@ -609,9 +611,7 @@ export default function PortalPage() {
                 </div>
 
                 {videosLoading ? (
-                  <div className="flex justify-center py-10">
-                    <span className="material-symbols-outlined text-3xl text-slate-300 animate-spin">progress_activity</span>
-                  </div>
+                  <ListSkeleton rows={3} lines={2} trail="icon" />
                 ) : filteredVideos.length === 0 ? (
                   <div className="bg-white rounded-2xl border border-slate-100 py-8 flex flex-col items-center gap-2 text-slate-400"
                     style={{ boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>

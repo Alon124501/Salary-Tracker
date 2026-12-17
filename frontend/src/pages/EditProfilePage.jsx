@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../api.js';
 import { isValidIsraeliId } from '../utils/israeliId.js';
+import { FormSectionSkeleton, SkeletonGroup } from '../components/Skeleton.jsx';
 
 const SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'];
 
@@ -127,9 +128,10 @@ export default function EditProfilePage() {
       </div>
 
       {loading ? (
-        <div className="flex justify-center py-12">
-          <span className="material-symbols-outlined text-brand-purple animate-spin text-3xl">progress_activity</span>
-        </div>
+        <SkeletonGroup className="flex flex-col gap-6">
+          <FormSectionSkeleton pairs={1} singles={1} />
+          <FormSectionSkeleton pairs={0} singles={2} />
+        </SkeletonGroup>
       ) : (
         <form onSubmit={handleSubmit} className="flex flex-col gap-6">
           <section className="bg-white rounded-2xl shadow-[0_2px_8px_rgba(0,0,0,0.04)] border border-slate-100 p-6 flex flex-col gap-5">

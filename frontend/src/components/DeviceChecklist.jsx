@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import api from '../api.js';
+import { ListSkeleton } from './Skeleton.jsx';
 
 export default function DeviceChecklist({
   onSubmitted,
@@ -66,9 +67,7 @@ export default function DeviceChecklist({
       )}
 
       {loading ? (
-        <div className="flex justify-center py-10">
-          <span className="material-symbols-outlined text-3xl text-slate-300 animate-spin">progress_activity</span>
-        </div>
+        <ListSkeleton rows={4} variant="soft" gap="gap-2" lead="check" lines={1} />
       ) : catalog.length === 0 ? (
         <div className="bg-slate-50 rounded-2xl py-8 flex flex-col items-center gap-2 text-slate-400">
           <span className="material-symbols-outlined text-3xl opacity-30">devices</span>

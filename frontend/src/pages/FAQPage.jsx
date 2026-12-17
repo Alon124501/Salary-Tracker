@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import api from '../api.js';
+import { FaqSkeleton } from '../components/Skeleton.jsx';
 
 const CATEGORIES = [
   { id: 'insurance', label: 'בדיקות ביטוח' },
@@ -58,9 +59,7 @@ export default function FAQPage() {
         </div>
 
         {loading ? (
-          <div className="flex justify-center py-16">
-            <span className="material-symbols-outlined text-4xl text-slate-300 animate-spin">progress_activity</span>
-          </div>
+          <FaqSkeleton />
         ) : (
           CATEGORIES.map(cat => (
             <div key={cat.id} className="mb-8">

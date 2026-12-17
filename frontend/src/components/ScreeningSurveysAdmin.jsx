@@ -6,6 +6,7 @@ import { useToast } from '../context/ToastContext.jsx';
 import AnimatedModal from './AnimatedModal.jsx';
 import { parseDate, toHHMM, formatTimeRange } from '../utils/date.js';
 import { branchLabel } from '../utils/screening.js';
+import { ListSkeleton } from './Skeleton.jsx';
 
 // ── Pure helpers ───────────────────────────────────────────────────────────
 
@@ -109,9 +110,7 @@ function NotifyCheckbox({ checked, onChange, label = 'שלח התראה לעוב
 
 function Spinner() {
   return (
-    <div className="flex justify-center py-10">
-      <span className="material-symbols-outlined text-3xl text-slate-300 animate-spin">progress_activity</span>
-    </div>
+    <ListSkeleton rows={3} />
   );
 }
 

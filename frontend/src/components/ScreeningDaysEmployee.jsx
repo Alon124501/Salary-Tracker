@@ -5,6 +5,7 @@ import { useFetch } from '../hooks/useFetch.js';
 import { useToast } from '../context/ToastContext.jsx';
 import { localToday, formatWorkDate, formatTimeRange } from '../utils/date.js';
 import { branchLabel } from '../utils/screening.js';
+import { ListSkeleton } from './Skeleton.jsx';
 
 const CARD_SHADOW = { boxShadow: '0 2px 8px rgba(0,0,0,0.04)' };
 
@@ -223,9 +224,7 @@ export default function ScreeningDaysEmployee({ onOpenEquipment }) {
 
   if (loading && !data) {
     return (
-      <div className="flex justify-center py-10">
-        <span className="material-symbols-outlined text-3xl text-slate-300 animate-spin">progress_activity</span>
-      </div>
+      <ListSkeleton rows={3} />
     );
   }
   if (error && !data) return <EmptyCard icon="error" text={error} />;

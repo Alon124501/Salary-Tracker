@@ -41,24 +41,24 @@ export default function Navbar() {
     <header className="fixed top-0 w-full z-50 bg-slate-50/95 backdrop-blur-2xl">
       <div className="flex items-center h-[72px] px-4 sm:px-6">
 
-        {/* Right edge (RTL start): logout (edge) + settings + admin + greeting — transparent buttons, gradient glyphs */}
+        {/* Right edge (RTL start): logout (edge) + settings + admin + greeting — same colors as BottomNav: slate glyphs, active = gradient pill */}
         <div className="flex items-center gap-1 flex-shrink-0">
           <button
             onClick={logout}
-            className="flex items-center justify-center w-12 h-12 rounded-full hover:bg-brand-purple/5 transition-all duration-200 active:scale-95"
+            className="flex items-center justify-center w-12 h-12 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-all duration-200 active:scale-95"
             title="התנתקות"
           >
-            <span className="material-symbols-outlined text-[28px] brand-gradient-text">logout</span>
+            <span className="material-symbols-outlined text-[28px]">logout</span>
           </button>
           <button
             onClick={() => navigate('/settings')}
             className={`flex items-center justify-center w-12 h-12 rounded-full transition-all duration-200 active:scale-95 ${
-              location.pathname === '/settings' ? 'bg-brand-purple/10' : 'hover:bg-brand-purple/5'
+              location.pathname === '/settings' ? 'brand-gradient text-white' : 'text-slate-400 hover:text-slate-600 hover:bg-slate-100'
             }`}
             title="הגדרות"
           >
             <span
-              className="material-symbols-outlined text-[28px] brand-gradient-text"
+              className="material-symbols-outlined text-[28px]"
               style={{ fontVariationSettings: location.pathname === '/settings' ? "'FILL' 1" : "'FILL' 0" }}
             >manage_accounts</span>
           </button>
@@ -66,12 +66,12 @@ export default function Navbar() {
             <button
               onClick={() => navigate('/admin')}
               className={`flex items-center justify-center w-12 h-12 rounded-full transition-all duration-200 active:scale-95 ${
-                location.pathname === '/admin' ? 'bg-brand-purple/10' : 'hover:bg-brand-purple/5'
+                location.pathname === '/admin' ? 'brand-gradient text-white' : 'text-slate-400 hover:text-slate-600 hover:bg-slate-100'
               }`}
               title="מנהל"
             >
               <span
-                className="material-symbols-outlined text-[28px] brand-gradient-text"
+                className="material-symbols-outlined text-[28px]"
                 style={{ fontVariationSettings: location.pathname === '/admin' ? "'FILL' 1" : "'FILL' 0" }}
               >admin_panel_settings</span>
             </button>

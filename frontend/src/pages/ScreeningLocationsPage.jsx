@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import api from '../api.js';
 import { copyText } from '../utils/copyText.js';
 import { localDateStr } from '../utils/date.js';
+import { Bone, ListSkeleton, SkeletonGroup } from '../components/Skeleton.jsx';
 
 const EMPTY_COMPANY_FORM = { name: '', requires_vouchers: false, performed_test_ids: [], landing_url: '' };
 // חברת חשמל's company link is a Multipass link, not a landing page
@@ -547,8 +548,19 @@ export default function ScreeningLocationsPage() {
 
   if (loading) {
     return (
-      <main className="flex items-center justify-center min-h-screen">
-        <span className="material-symbols-outlined text-brand-purple animate-spin text-4xl">progress_activity</span>
+      <main className="max-w-4xl mx-auto px-4 sm:px-6 pt-24 pb-32 lg:pb-24 space-y-6" dir="rtl">
+        <section>
+          <h1 className="text-4xl font-extrabold tracking-tight text-slate-900 font-headline">בדיקות סקר</h1>
+          <p className="text-sm text-slate-400 font-medium mt-1">חברות וסניפי בדיקות</p>
+        </section>
+        <SkeletonGroup className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+          {Array.from({ length: 8 }).map((_, i) => (
+            <div key={i} className="bg-white rounded-2xl shadow-sm border border-slate-100 p-5 flex flex-col items-center gap-3">
+              <Bone className="w-16 h-16 rounded-2xl" />
+              <Bone className="h-3.5 w-20" />
+            </div>
+          ))}
+        </SkeletonGroup>
       </main>
     );
   }
@@ -669,9 +681,7 @@ export default function ScreeningLocationsPage() {
             {/* Branch list */}
             <div className="flex-1 overflow-y-auto min-h-0">
               {branchesLoading ? (
-                <div className="flex justify-center py-12">
-                  <span className="material-symbols-outlined text-brand-purple animate-spin text-3xl">progress_activity</span>
-                </div>
+                <ListSkeleton rows={4} variant="row" leadSize="w-9 h-9" />
               ) : branches.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-12 gap-2 text-slate-300">
                   <span className="material-symbols-outlined text-4xl">location_off</span>
@@ -948,9 +958,7 @@ export default function ScreeningLocationsPage() {
 
                 {/* Voucher list */}
                 {vouchersLoading ? (
-                  <div className="flex justify-center py-8">
-                    <span className="material-symbols-outlined text-brand-purple animate-spin text-3xl">progress_activity</span>
-                  </div>
+                  <ListSkeleton rows={3} variant="soft" gap="gap-2" lines={3} trail="icon" />
                 ) : vouchers.length === 0 ? (
                   <div className="flex flex-col items-center justify-center py-8 gap-2 text-slate-300">
                     <span className="material-symbols-outlined text-5xl">receipt_long</span>

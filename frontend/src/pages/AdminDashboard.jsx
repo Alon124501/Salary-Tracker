@@ -12,6 +12,7 @@ import { formatDate } from '../utils/date.js';
 import { copyText } from '../utils/copyText.js';
 import MonthlyRecap from '../components/MonthlyRecap.jsx';
 import ScreeningSurveysAdmin from '../components/ScreeningSurveysAdmin.jsx';
+import { ListSkeleton, Bone } from '../components/Skeleton.jsx';
 
 function activityColor(shiftsPerWeek) {
   const n = parseInt(shiftsPerWeek, 10);
@@ -1268,14 +1269,6 @@ export default function AdminDashboard() {
     finally { setDrawerSaving(false); }
   }
 
-  if (loading) {
-    return (
-      <div className="min-h-screen pt-[72px] flex items-center justify-center">
-        <span className="material-symbols-outlined text-4xl text-slate-300 animate-spin">progress_activity</span>
-      </div>
-    );
-  }
-
   if (error) {
     return (
       <div className="min-h-screen pt-[72px] flex items-center justify-center">
@@ -1649,7 +1642,9 @@ export default function AdminDashboard() {
       {/* Page header */}
       <div className="px-4 pt-6 pb-2">
         <h1 className="text-xl font-extrabold text-slate-900 tracking-tight">לוח ניהול</h1>
-        <p className="text-xs text-slate-400 mt-0.5">{users.length} עובדים</p>
+        {loading
+          ? <Bone className="h-3 w-16 mt-1.5" />
+          : <p className="text-xs text-slate-400 mt-0.5">{users.length} עובדים</p>}
       </div>
 
       {/* Tabs — desktop row (mobile uses the side rail above) */}
@@ -1679,6 +1674,13 @@ export default function AdminDashboard() {
         </ScrollTabs>
       </div>
 
+      {loading ? (
+        <div className="px-4">
+          {activeTab === 'directory'
+            ? <ListSkeleton rows={8} gap="gap-2" lead="circle" trail="icon" />
+            : <ListSkeleton rows={4} />}
+        </div>
+      ) : (
       <SwipeableTabsGroup>
       {/* ── Tab: Directory ─────────────────────────────────────────────── */}
       {activeTab === 'directory' && (
@@ -1814,9 +1816,7 @@ export default function AdminDashboard() {
                 </button>
               </div>
               {deviceCatalogLoading ? (
-                <div className="flex justify-center py-10">
-                  <span className="material-symbols-outlined text-3xl text-slate-300 animate-spin">progress_activity</span>
-                </div>
+                <ListSkeleton rows={3} />
               ) : deviceCatalog.length === 0 ? (
                 <div className="bg-white rounded-2xl border border-slate-100 py-10 flex flex-col items-center gap-2 text-slate-400"
                   style={{ boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
@@ -1943,9 +1943,7 @@ export default function AdminDashboard() {
           </div>
 
           {summaryLoading ? (
-            <div className="flex justify-center py-10">
-              <span className="material-symbols-outlined text-3xl text-slate-300 animate-spin">progress_activity</span>
-            </div>
+            <ListSkeleton rows={3} />
           ) : !reportSummary || !reportSummary.summaries.some(s => s.totals.days > 0) ? (
             <div className="bg-white rounded-2xl border border-slate-100 py-12 flex flex-col items-center gap-2 text-slate-400">
               <span className="material-symbols-outlined text-4xl opacity-30">inbox</span>
@@ -2048,9 +2046,7 @@ export default function AdminDashboard() {
                 </button>
               </div>
               {cancelReasonsLoading && cancelReasons.length === 0 ? (
-                <div className="flex justify-center py-10">
-                  <span className="material-symbols-outlined text-3xl text-slate-300 animate-spin">progress_activity</span>
-                </div>
+                <ListSkeleton rows={3} />
               ) : (
                 <div className="flex flex-col gap-2">
                   {cancelReasons.map(r => (
@@ -2140,9 +2136,7 @@ export default function AdminDashboard() {
                 </button>
               </div>
               {otherTestTypesLoading && otherTestTypes.length === 0 ? (
-                <div className="flex justify-center py-10">
-                  <span className="material-symbols-outlined text-3xl text-slate-300 animate-spin">progress_activity</span>
-                </div>
+                <ListSkeleton rows={3} />
               ) : (
                 <div className="flex flex-col gap-2">
                   {otherTestTypes.map(t => (
@@ -2230,7 +2224,7 @@ export default function AdminDashboard() {
           {portalSubTab === 'apps' && (
             <div className="space-y-3">
               {appCredsLoading ? (
-                <div className="flex justify-center py-10"><span className="material-symbols-outlined text-3xl text-slate-300 animate-spin">progress_activity</span></div>
+                <ListSkeleton rows={3} />
               ) : (
                 <>
                   {appCreds.length === 0 && !addingApp && (
@@ -2362,9 +2356,7 @@ export default function AdminDashboard() {
           </div>
 
           {faqLoading ? (
-            <div className="flex justify-center py-10">
-              <span className="material-symbols-outlined text-3xl text-slate-300 animate-spin">progress_activity</span>
-            </div>
+            <ListSkeleton rows={3} />
           ) : (
             <>
               {/* Question list */}
@@ -2503,7 +2495,7 @@ export default function AdminDashboard() {
           {portalSubTab === 'contacts' && (
             <div className="space-y-3">
               {contactsLoading ? (
-                <div className="flex justify-center py-10"><span className="material-symbols-outlined text-3xl text-slate-300 animate-spin">progress_activity</span></div>
+                <ListSkeleton rows={3} />
               ) : (
                 <>
                   {contacts.length === 0 && !addingContact && (
@@ -2594,7 +2586,7 @@ export default function AdminDashboard() {
           {portalSubTab === 'videos' && (
             <div className="space-y-3">
               {tutorialsLoading ? (
-                <div className="flex justify-center py-10"><span className="material-symbols-outlined text-3xl text-slate-300 animate-spin">progress_activity</span></div>
+                <ListSkeleton rows={3} />
               ) : (
                 <>
                   {tutorialVideos.length === 0 && !addingVideo && (
@@ -2968,9 +2960,7 @@ export default function AdminDashboard() {
           <div>
             <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">התראות שנשלחו</p>
             {notifLoading ? (
-              <div className="flex justify-center py-10">
-                <span className="material-symbols-outlined text-3xl text-slate-300 animate-spin">progress_activity</span>
-              </div>
+              <ListSkeleton rows={3} />
             ) : notifList.length === 0 ? (
               <div className="bg-white rounded-2xl border border-slate-100 py-10 flex flex-col items-center gap-2 text-slate-400">
                 <span className="material-symbols-outlined text-4xl opacity-30">notifications_off</span>
@@ -3078,9 +3068,7 @@ export default function AdminDashboard() {
                 </button>
               </div>
               {eqCatalogLoading ? (
-                <div className="flex justify-center py-10">
-                  <span className="material-symbols-outlined text-3xl text-slate-300 animate-spin">progress_activity</span>
-                </div>
+                <ListSkeleton rows={3} />
               ) : eqCatalog.length === 0 ? (
                 <div className="bg-white rounded-2xl border border-slate-100 py-10 flex flex-col items-center gap-2 text-slate-400"
                   style={{ boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
@@ -3195,9 +3183,7 @@ export default function AdminDashboard() {
           {eqSubTab === 'orders' && (
             <div>
               {eqOrdersLoading ? (
-                <div className="flex justify-center py-10">
-                  <span className="material-symbols-outlined text-3xl text-slate-300 animate-spin">progress_activity</span>
-                </div>
+                <ListSkeleton rows={3} />
               ) : eqOrders.length === 0 ? (
                 <div className="bg-white rounded-2xl border border-slate-100 py-10 flex flex-col items-center gap-2 text-slate-400"
                   style={{ boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
@@ -3318,9 +3304,7 @@ export default function AdminDashboard() {
                   </p>
                 )}
                 {supHistoryLoading ? (
-                  <div className="flex justify-center py-10">
-                    <span className="material-symbols-outlined text-3xl text-slate-300 animate-spin">progress_activity</span>
-                  </div>
+                  <ListSkeleton rows={3} />
                 ) : shown.length === 0 ? (
                   <div className="bg-white rounded-2xl border border-slate-100 py-10 flex flex-col items-center gap-2 text-slate-400"
                     style={{ boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
@@ -3375,9 +3359,7 @@ export default function AdminDashboard() {
                   </p>
                 )}
                 {eqHistoryLoading ? (
-                  <div className="flex justify-center py-10">
-                    <span className="material-symbols-outlined text-3xl text-slate-300 animate-spin">progress_activity</span>
-                  </div>
+                  <ListSkeleton rows={3} />
                 ) : shown.length === 0 ? (
                   <div className="bg-white rounded-2xl border border-slate-100 py-10 flex flex-col items-center gap-2 text-slate-400"
                     style={{ boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
@@ -3483,9 +3465,7 @@ export default function AdminDashboard() {
                 </div>
               )}
               {supplierOrdersLoading ? (
-                <div className="flex justify-center py-10">
-                  <span className="material-symbols-outlined text-3xl text-slate-300 animate-spin">progress_activity</span>
-                </div>
+                <ListSkeleton rows={3} />
               ) : supplierOrders.length === 0 ? (
                 <div className="bg-white rounded-2xl border border-slate-100 py-10 flex flex-col items-center gap-2 text-slate-400"
                   style={{ boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
@@ -3507,9 +3487,7 @@ export default function AdminDashboard() {
       {activeTab === 'timeoff' && (
         <motion.div key="timeoff" {...panelMotionProps} className="px-4 space-y-4">
           {timeOffLoading ? (
-            <div className="flex justify-center py-10">
-              <span className="material-symbols-outlined text-3xl text-slate-300 animate-spin">progress_activity</span>
-            </div>
+            <ListSkeleton rows={3} />
           ) : timeOffError ? (
             <div className="bg-rose-50 rounded-2xl border border-rose-100 py-10 flex flex-col items-center gap-2 text-rose-600">
               <span className="material-symbols-outlined text-3xl opacity-50">error</span>
@@ -3612,9 +3590,7 @@ export default function AdminDashboard() {
           </div>
 
           {recapLoading ? (
-            <div className="flex justify-center py-10">
-              <span className="material-symbols-outlined text-3xl text-slate-300 animate-spin">progress_activity</span>
-            </div>
+            <ListSkeleton rows={3} />
           ) : recapData ? (
             <MonthlyRecap
               data={recapData}
@@ -3631,6 +3607,7 @@ export default function AdminDashboard() {
         </motion.div>
       )}
       </SwipeableTabsGroup>
+      )}
 
       {/* ── Compliance Modal ──────────────────────────────────────────────── */}
       <AnimatedModal open={!!complianceModal} onBackdropClick={() => setComplianceModal(null)} zIndex={40}>
@@ -3648,9 +3625,7 @@ export default function AdminDashboard() {
               </button>
             </div>
             {complianceModal.loading ? (
-              <div className="flex justify-center py-10">
-                <span className="material-symbols-outlined text-3xl text-slate-300 animate-spin">progress_activity</span>
-              </div>
+              <ListSkeleton rows={3} />
             ) : (
               <div className="overflow-y-auto flex-1">
                 {(complianceModal.compliance || []).length === 0 ? (
