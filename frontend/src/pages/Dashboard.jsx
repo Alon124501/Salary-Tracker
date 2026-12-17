@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import api from '../api.js';
 import DeviceRecapModal from '../components/DeviceRecapModal.jsx';
 import { useFetch } from '../hooks/useFetch.js';
+import { useHideOnScroll } from '../hooks/useHideOnScroll.js';
 import { localToday, formatWorkDate } from '../utils/date.js';
 import { branchLabel } from '../utils/screening.js';
 import { pushSupported, requestPermissionAndSubscribe, unsubscribePush } from '../push.js';
@@ -26,6 +27,7 @@ function logout() {
 
 export default function Dashboard() {
   const navigate = useNavigate();
+  const fabHidden = useHideOnScroll(); // "+" button glides away with BottomNav
   const [month, setMonth] = useState(currentMonth());
   const [entries, setEntries] = useState([]);
   const [summary, setSummary] = useState(null);
@@ -480,7 +482,9 @@ export default function Dashboard() {
       {/* FAB — mobile only */}
       <button
         onClick={() => navigate('/entry')}
-        className="lg:hidden fixed bottom-28 left-6 w-14 h-14 brand-gradient text-white rounded-full brand-shadow flex items-center justify-center active:scale-90 transition-transform z-40"
+        aria-hidden={fabHidden || undefined}
+        className="lg:hidden fixed bottom-28 left-6 w-14 h-14 brand-gradient text-white rounded-full brand-shadow flex items-center justify-center active:scale-90 transition-transform duration-300 ease-out motion-reduce:transition-none z-40"
+        style={{ transform: fabHidden ? 'translateY(calc(100% + 7rem))' : undefined }}
       >
         <span className="material-symbols-outlined text-3xl">add</span>
       </button>
