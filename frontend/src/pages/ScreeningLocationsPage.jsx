@@ -4,6 +4,7 @@ import api from '../api.js';
 import { copyText } from '../utils/copyText.js';
 import { localDateStr } from '../utils/date.js';
 import { Bone, ListSkeleton, SkeletonGroup } from '../components/Skeleton.jsx';
+import { formatPhone } from '../utils/phone.js';
 
 const EMPTY_COMPANY_FORM = { name: '', requires_vouchers: false, performed_test_ids: [], landing_url: '' };
 // חברת חשמל's company link is a Multipass link, not a landing page
@@ -841,7 +842,7 @@ export default function ScreeningLocationsPage() {
                           </div>
                           <div>
                             <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">מספר טלפון</p>
-                            <p className="font-semibold text-slate-800 text-sm" dir="ltr">{contact.phone}</p>
+                            <p className="font-semibold text-slate-800 text-sm" dir="ltr">{formatPhone(contact.phone)}</p>
                           </div>
                         </div>
                       )}

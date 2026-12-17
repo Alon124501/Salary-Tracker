@@ -13,6 +13,8 @@ import { copyText } from '../utils/copyText.js';
 import MonthlyRecap from '../components/MonthlyRecap.jsx';
 import ScreeningSurveysAdmin from '../components/ScreeningSurveysAdmin.jsx';
 import { ListSkeleton, Bone } from '../components/Skeleton.jsx';
+import DeviceShipmentsAdmin from '../components/DeviceShipmentsAdmin.jsx';
+import { formatPhone } from '../utils/phone.js';
 
 function activityColor(shiftsPerWeek) {
   const n = parseInt(shiftsPerWeek, 10);
@@ -60,6 +62,7 @@ function DeviceUnitRow({ unit, holder, onPatch, children }) {
         )}
         <div className="flex items-center gap-3 mt-0.5">
           {holder && <span className="text-[11px] text-slate-400">{holder}</span>}
+          {unit.in_shipment_to && <ShipmentBadge />}
           {!unit.serial_number && (
             <label className="flex items-center gap-1 text-[11px] text-slate-500 cursor-pointer">
               <input type="checkbox" checked={!!unit.no_serial} onChange={e => onPatch({ no_serial: e.target.checked })} />
@@ -68,8 +71,17 @@ function DeviceUnitRow({ unit, holder, onPatch, children }) {
           )}
         </div>
       </div>
-      {children}
+      {/* Units in an open shipment are locked: no reassign / delete until it's resolved */}
+      {!unit.in_shipment_to && children}
     </div>
+  );
+}
+
+function ShipmentBadge() {
+  return (
+    <span className="inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-sky-100 text-sky-700">
+      <span className="material-symbols-outlined text-[12px]">local_shipping</span>בשינוע
+    </span>
   );
 }
 
@@ -316,7 +328,7 @@ export default function AdminDashboard() {
   const [gridDeviceId, setGridDeviceId] = useState('all'); // ציוד grid: show one device or all
   const [newDeviceName, setNewDeviceName] = useState('');
   // Physical device units (serial numbers). assigned_user_id null = warehouse (מחסן).
-  const { data: deviceUnits = [], setData: setDeviceUnits } =
+  const { data: deviceUnits = [], setData: setDeviceUnits, reload: loadDeviceUnits } =
     useFetch('/devices/units', { enabled: activeTab === 'equipment' });
   const [unitModal, setUnitModal] = useState(null); // { userId, deviceId }
   const [unitModalSerial, setUnitModalSerial] = useState('');
@@ -1720,7 +1732,7 @@ export default function AdminDashboard() {
         <motion.div key="equipment" {...panelMotionProps} className="px-4 space-y-4">
           {/* Sub-tab toggle */}
           <div className="flex gap-2">
-            {[{ id: 'grid', label: 'טבלה', icon: 'grid_view' }, { id: 'catalog', label: 'קטלוג', icon: 'list' }].map(st => (
+            {[{ id: 'grid', label: 'טבלה', icon: 'grid_view' }, { id: 'catalog', label: 'קטלוג', icon: 'list' }, { id: 'shipments', label: 'שינועים', icon: 'local_shipping' }].map(st => (
               <button
                 key={st.id}
                 onClick={() => setDevSubTab(st.id)}
@@ -1889,6 +1901,17 @@ export default function AdminDashboard() {
             </div>
             );
           })()}
+
+          {/* Shipments sub-tab (שינועים) */}
+          {devSubTab === 'shipments' && (
+            <DeviceShipmentsAdmin
+              users={users}
+              deviceCatalog={deviceCatalog}
+              deviceUnits={deviceUnits || []}
+              onUnitsChanged={() => { loadDeviceUnits({ background: true }); loadUsers({ background: true }); }}
+              showToast={showToast}
+            />
+          )}
 
           {/* Catalog sub-tab */}
           {devSubTab === 'catalog' && (
@@ -2633,7 +2656,7 @@ export default function AdminDashboard() {
                             <div className="flex-1 min-w-0 cursor-pointer" onClick={() => { setEditingContactId(c.id); setEditContact({ name: c.name, title: c.title || '', phone: c.phone }); }}>
                               <p className="text-sm font-bold text-slate-800">{c.name}</p>
                               {c.title && <p className="text-xs text-slate-400 mt-0.5">{c.title}</p>}
-                              <p className="text-xs text-slate-500 mt-0.5">{c.phone}</p>
+                              <p className="text-xs text-slate-500 mt-0.5" dir="ltr">{formatPhone(c.phone)}</p>
                               <p className="text-[10px] text-brand-purple mt-1 font-medium">הקש לעריכה</p>
                             </div>
                             <a href={`tel:${c.phone}`}
@@ -3246,7 +3269,7 @@ export default function AdminDashboard() {
                           )}
                           {!s.company_name && <p className="text-xs text-amber-600 mt-0.5">חסר שם חברה</p>}
                           {(s.phone || s.email) && (
-                            <p className="text-xs text-slate-400 mt-0.5 truncate" dir="ltr">{[s.phone, s.email].filter(Boolean).join(' · ')}</p>
+                            <p className="text-xs text-slate-400 mt-0.5 truncate" dir="ltr">{[formatPhone(s.phone), s.email].filter(Boolean).join(' · ')}</p>
                           )}
                         </button>
                         <div className="flex items-center gap-2 shrink-0">
@@ -3844,10 +3867,10 @@ export default function AdminDashboard() {
                         <UnitSerialBadge unit={unit} />
                         <p className="text-[11px] text-slate-400">{unit.assigned_user_id ? `אצל ${userLabel(unit.assigned_user_id)}` : 'מחסן'}</p>
                       </div>
-                      <button onClick={() => patchUnit(unit.id, { assigned_user_id: user.id })}
+                      {unit.in_shipment_to ? <ShipmentBadge /> : <button onClick={() => patchUnit(unit.id, { assigned_user_id: user.id })}
                         className="px-2 py-1 rounded-lg text-[11px] font-bold text-brand-purple bg-purple-50 hover:bg-purple-100 transition-all whitespace-nowrap">
                         {unit.assigned_user_id ? 'העבר לעובד' : 'שייך'}
-                      </button>
+                      </button>}
                     </div>
                   ))}
                 </section>

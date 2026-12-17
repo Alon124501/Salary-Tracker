@@ -5,6 +5,7 @@ const auth = require('../middleware/auth');
 const adminAuth = require('../middleware/adminAuth');
 const asyncHandler = require('../middleware/asyncHandler');
 const { currentWeek } = require('../lib/equipmentWeek');
+const { activeShipmentByUnit } = require('../lib/shipments');
 
 const router = express.Router();
 
@@ -100,7 +101,9 @@ router.get('/units', auth, adminAuth, asyncHandler(async (req, res) => {
     .select(UNIT_SELECT)
     .order('created_at', { ascending: true });
   if (error) return res.status(500).json({ error: error.message });
-  res.json(data || []);
+  // Units in an open shipment (שינוע) carry the receiver id so the UI can badge + lock them
+  const inShipment = await activeShipmentByUnit();
+  res.json((data || []).map(u => ({ ...u, in_shipment_to: inShipment.get(u.id)?.to_user_id || null })));
 }));
 
 // POST /api/devices/units — admin; assigned_user_id omitted/null = warehouse
@@ -124,6 +127,8 @@ router.patch('/units/:id', auth, adminAuth, asyncHandler(async (req, res) => {
   const { updates, error: vErr } = parseUnitFields(req.body);
   if (vErr) return res.status(400).json({ error: vErr });
   if (Object.keys(updates).length === 0) return res.status(400).json({ error: 'לא סופקו שדות תקינים' });
+  if (updates.assigned_user_id !== undefined && (await activeShipmentByUnit([req.params.id])).size)
+    return res.status(409).json({ error: 'היחידה בשינוע — בטל/י את השינוע קודם' });
 
   const { data, error } = await supabase
     .from('device_units')
@@ -138,6 +143,8 @@ router.patch('/units/:id', auth, adminAuth, asyncHandler(async (req, res) => {
 
 // DELETE /api/devices/units/:id — admin; permanent (lost/broken unit)
 router.delete('/units/:id', auth, adminAuth, asyncHandler(async (req, res) => {
+  if ((await activeShipmentByUnit([req.params.id])).size)
+    return res.status(409).json({ error: 'היחידה בשינוע — בטל/י את השינוע קודם' });
   const { error } = await supabase.from('device_units').delete().eq('id', req.params.id);
   if (error) return res.status(500).json({ error: error.message });
   res.json({ success: true });

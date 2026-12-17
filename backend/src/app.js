@@ -54,6 +54,7 @@ app.use('/api/contacts',      require('./routes/contacts'));
 app.use('/api/equipment',     require('./routes/equipment'));
 app.use('/api/timeoff',       require('./routes/timeoff'));
 app.use('/api/devices',       require('./routes/devices'));
+app.use('/api/shipments',     require('./routes/shipments'));
 app.use('/api/tutorials',     require('./routes/tutorials'));
 app.use('/api/push',          require('./routes/push'));
 app.use('/api/recap',         require('./routes/recap'));

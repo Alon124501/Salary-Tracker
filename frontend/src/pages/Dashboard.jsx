@@ -35,6 +35,8 @@ export default function Dashboard() {
   const [loadedMonth, setLoadedMonth] = useState(null); // month whose data is on screen
   const dataLoading = loadedMonth !== month;
   const [notifications, setNotifications] = useState([]);
+  const [shipments, setShipments] = useState([]); // device shipments waiting for me to confirm
+  const [shipmentBusy, setShipmentBusy] = useState(null);
   const [showRecapModal, setShowRecapModal] = useState(false);
   const [showPushBanner, setShowPushBanner] = useState(
     pushSupported() && Notification.permission === 'default' && localStorage.getItem('pushBannerDismissed') !== '1'
@@ -44,7 +46,19 @@ export default function Dashboard() {
 
   useEffect(() => {
     api.get('/notifications').then(r => setNotifications(r.data)).catch(() => {});
+    api.get('/shipments/mine').then(r => setShipments(r.data)).catch(() => {});
   }, []);
+
+  async function answerShipment(s, received) {
+    if (!received && !confirm('לדווח שהציוד לא הגיע? המנהל יקבל התראה.')) return;
+    setShipmentBusy(s.id);
+    try {
+      await api.post(`/shipments/${s.id}/${received ? 'confirm' : 'reject'}`);
+      setShipments(prev => prev.filter(x => x.id !== s.id));
+    } catch (err) {
+      alert(err?.response?.data?.error || 'הפעולה נכשלה');
+    } finally { setShipmentBusy(null); }
+  }
 
   async function loadData() {
     const requested = month;
@@ -217,6 +231,42 @@ export default function Dashboard() {
           >
             <span className="material-symbols-outlined text-lg">close</span>
           </button>
+        </div>
+      )}
+
+      {/* Device shipments waiting for my confirmation */}
+      {shipments.length > 0 && (
+        <div className="space-y-3">
+          {shipments.map(s => {
+            const from = s.from_user ? (`${s.from_user.first_name || ''} ${s.from_user.last_name || ''}`.trim() || s.from_user.username) : 'המחסן';
+            const when = new Date(s.needed_by).toLocaleString('he-IL', { weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
+            return (
+              <div key={s.id} className="bg-white rounded-2xl border border-sky-100 shadow-card p-4">
+                <div className="flex items-start gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-sky-50 flex items-center justify-center flex-shrink-0">
+                    <span className="material-symbols-outlined text-sky-600 text-lg" style={{ fontVariationSettings: "'FILL' 1" }}>local_shipping</span>
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="font-bold text-slate-800 text-sm">ציוד בדרך אליך</p>
+                    <p className="text-xs text-slate-600 mt-0.5 break-words">
+                      {s.units.map(u => u.device_name + (u.serial_number ? ` (${u.serial_number})` : '')).join(', ')}
+                    </p>
+                    <p className="text-[11px] text-slate-400 mt-0.5">מ{from} · עד {when}</p>
+                  </div>
+                </div>
+                <div className="flex gap-2 mt-3">
+                  <button disabled={shipmentBusy === s.id} onClick={() => answerShipment(s, true)}
+                    className="flex-1 py-2.5 rounded-xl text-sm font-bold text-white brand-gradient active:scale-95 transition-all disabled:opacity-60">
+                    קיבלתי
+                  </button>
+                  <button disabled={shipmentBusy === s.id} onClick={() => answerShipment(s, false)}
+                    className="flex-1 py-2.5 rounded-xl text-sm font-bold text-slate-600 bg-slate-100 active:scale-95 transition-all disabled:opacity-60">
+                    לא קיבלתי
+                  </button>
+                </div>
+              </div>
+            );
+          })}
         </div>
       )}
 

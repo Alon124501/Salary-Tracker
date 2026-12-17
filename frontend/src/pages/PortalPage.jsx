@@ -14,6 +14,7 @@ import AnimatedModal from '../components/AnimatedModal.jsx';
 import DeviceChecklist from '../components/DeviceChecklist.jsx';
 import ScreeningDaysEmployee from '../components/ScreeningDaysEmployee.jsx';
 import { CredentialSkeleton, FaqSkeleton, ListSkeleton, SectionTitleSkeleton, SkeletonGroup } from '../components/Skeleton.jsx';
+import { formatPhone } from '../utils/phone.js';
 
 const CATEGORIES = [
   { id: 'insurance', label: 'בדיקות ביטוח' },
@@ -309,7 +310,7 @@ export default function PortalPage() {
                         <div className="flex-1 min-w-0">
                           <p className="font-bold text-slate-800 text-sm">{c.name}</p>
                           {c.title && <p className="text-xs text-slate-400 mt-0.5">{c.title}</p>}
-                          <p className="text-xs text-slate-500 mt-0.5">{c.phone}</p>
+                          <p className="text-xs text-slate-500 mt-0.5" dir="ltr">{formatPhone(c.phone)}</p>
                         </div>
                         <a href={`tel:${c.phone}`}
                           className="flex items-center gap-1.5 text-sm font-bold text-white brand-gradient px-4 py-2 rounded-xl active:scale-95 transition-all flex-shrink-0"
