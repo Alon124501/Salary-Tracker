@@ -147,7 +147,7 @@ export default function Dashboard() {
   const nextDay = (screening?.my_days || []).find(d => d.work_date >= today);
 
   return (
-    <main className="w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pb-32 lg:pb-24 pt-20 flex flex-col gap-8">
+    <main className="w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pb-32 lg:pb-24 pt-24 flex flex-col gap-8">
 
       {/* Month picker row */}
       <div className="flex justify-between items-center flex-wrap gap-3">

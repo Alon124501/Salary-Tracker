@@ -8,7 +8,7 @@ export default function SettingsPage() {
   const [restoring, setRestoring] = useState(false);
 
   return (
-    <main className="w-full max-w-lg mx-auto px-4 sm:px-6 pb-32 lg:pb-24 pt-24 flex flex-col gap-8">
+    <main className="w-full max-w-lg mx-auto px-4 sm:px-6 pb-32 lg:pb-24 pt-28 flex flex-col gap-8">
       <h1 className="flex items-center gap-2 text-2xl font-extrabold text-on-background tracking-tight font-headline">
         <span className="material-symbols-outlined text-brand-purple" style={{ fontVariationSettings: "'FILL' 1" }}>manage_accounts</span>
         הגדרות

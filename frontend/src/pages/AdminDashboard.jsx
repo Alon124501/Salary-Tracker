@@ -73,15 +73,16 @@ function DeviceUnitRow({ unit, holder, onPatch, children }) {
 }
 
 const TABS = [
-  { id: 'directory',    label: 'מדריך עובדים', icon: 'people' },
-  { id: 'equipment',    label: 'ציוד',          icon: 'medical_services' },
-  { id: 'reports',       label: 'דוחות',         icon: 'assignment' },
-  { id: 'notifications', label: 'התראות',        icon: 'notifications' },
-  { id: 'faq',           label: 'פורטל',         icon: 'hub' },
-  { id: 'eq_orders',     label: 'הזמנות',        icon: 'inventory' },
-  { id: 'timeoff',       label: 'חופשות',        icon: 'event_busy' },
-  { id: 'recap',         label: 'סיכום חודשי',   icon: 'insights' },
-  { id: 'screening_surveys', label: 'ימי סקר',  icon: 'how_to_vote' },
+  // short = label in the mobile side rail (narrow column)
+  { id: 'directory',    label: 'מדריך עובדים', short: 'עובדים',  icon: 'people' },
+  { id: 'equipment',    label: 'ציוד',          short: 'ציוד',    icon: 'medical_services' },
+  { id: 'reports',       label: 'דוחות',         short: 'דוחות',   icon: 'assignment' },
+  { id: 'notifications', label: 'התראות',        short: 'התראות',  icon: 'notifications' },
+  { id: 'faq',           label: 'פורטל',         short: 'פורטל',   icon: 'hub' },
+  { id: 'eq_orders',     label: 'הזמנות',        short: 'הזמנות',  icon: 'inventory' },
+  { id: 'timeoff',       label: 'חופשות',        short: 'חופשות',  icon: 'event_busy' },
+  { id: 'recap',         label: 'סיכום חודשי',   short: 'סיכום',   icon: 'insights' },
+  { id: 'screening_surveys', label: 'ימי סקר',  short: 'ימי סקר', icon: 'how_to_vote' },
 ];
 
 const TIME_OFF_CATEGORY_LABELS = { vacation: 'חופשה', sick: 'מחלה', other: 'אחר' };
@@ -129,6 +130,17 @@ export default function AdminDashboard() {
     activeKey: activeTab,
     onSwipe: setActiveTab,
   });
+
+  // Mobile side rail: keep the active tab visible inside the rail when it scrolls (small phones)
+  const railRef = useRef(null);
+  const railItemRefs = useRef({});
+  useEffect(() => {
+    const rail = railRef.current, item = railItemRefs.current[activeTab];
+    if (!rail || !item) return;
+    const top = item.offsetTop, bottom = top + item.offsetHeight;
+    if (top < rail.scrollTop || bottom > rail.scrollTop + rail.clientHeight)
+      rail.scrollTo({ top: top - rail.clientHeight / 2 + item.offsetHeight / 2, behavior: 'smooth' });
+  }, [activeTab]);
 
   const { data: users = [], setData: setUsers, loading, error, reload: loadUsers } =
     useFetch('/admin/users');
@@ -1258,7 +1270,7 @@ export default function AdminDashboard() {
 
   if (loading) {
     return (
-      <div className="min-h-screen pt-16 flex items-center justify-center">
+      <div className="min-h-screen pt-[72px] flex items-center justify-center">
         <span className="material-symbols-outlined text-4xl text-slate-300 animate-spin">progress_activity</span>
       </div>
     );
@@ -1266,7 +1278,7 @@ export default function AdminDashboard() {
 
   if (error) {
     return (
-      <div className="min-h-screen pt-16 flex items-center justify-center">
+      <div className="min-h-screen pt-[72px] flex items-center justify-center">
         <p className="text-red-500 text-sm">{error}</p>
       </div>
     );
@@ -1596,16 +1608,52 @@ export default function AdminDashboard() {
       );
   }
 
+  function tabBadgeCount(tabId) {
+    if (tabId === 'eq_orders') return pendingOrdersCount + draftSupplierOrdersCount;
+    if (tabId === 'timeoff') return pendingTimeOffCount;
+    return 0;
+  }
+
   return (
-    <div className="min-h-screen bg-slate-50 pt-16 pb-24">
+    <div className="min-h-screen bg-slate-50 pt-20 pb-24 pr-16 lg:pr-0">
+      {/* Mobile side rail (below lg, where BottomNav shows). Physical right edge = RTL start. */}
+      <nav ref={railRef} aria-label="לשוניות ניהול"
+        className="lg:hidden fixed right-0 top-[72px] bottom-0 w-16 z-30 bg-white border-l border-slate-100 overflow-y-auto pt-2 pb-4 flex flex-col items-center gap-1"
+        style={{ scrollbarWidth: 'none' }}>
+        {TABS.map(tab => {
+          const active = activeTab === tab.id;
+          const badge = tabBadgeCount(tab.id);
+          return (
+            <button
+              key={tab.id}
+              ref={el => { railItemRefs.current[tab.id] = el; }}
+              onClick={() => setActiveTab(tab.id)}
+              aria-current={active ? 'page' : undefined}
+              className="w-14 shrink-0 flex flex-col items-center gap-0.5 py-1 active:scale-95 transition-transform"
+            >
+              <span className={`relative w-10 h-10 rounded-xl flex items-center justify-center transition-all ${active ? 'brand-gradient text-white' : 'text-slate-500'}`}
+                style={active ? { boxShadow: '0 4px 14px rgba(139,53,217,0.3)' } : {}}>
+                <span className="material-symbols-outlined text-[22px]" style={{ fontVariationSettings: active ? "'FILL' 1" : "'FILL' 0" }}>{tab.icon}</span>
+                {badge > 0 && (
+                  <span className="absolute -top-1 -left-1 bg-blue-500 text-white text-[9px] font-bold min-w-[16px] h-[16px] px-1 rounded-full flex items-center justify-center leading-none border border-white">
+                    {badge}
+                  </span>
+                )}
+              </span>
+              <span className={`text-[10px] leading-tight text-center ${active ? 'font-bold text-brand-purple' : 'font-semibold text-slate-500'}`}>{tab.short}</span>
+            </button>
+          );
+        })}
+      </nav>
+
       {/* Page header */}
       <div className="px-4 pt-6 pb-2">
         <h1 className="text-xl font-extrabold text-slate-900 tracking-tight">לוח ניהול</h1>
         <p className="text-xs text-slate-400 mt-0.5">{users.length} עובדים</p>
       </div>
 
-      {/* Tabs */}
-      <div className="px-4 mb-4">
+      {/* Tabs — desktop row (mobile uses the side rail above) */}
+      <div className="hidden lg:block px-4 mb-4">
         <ScrollTabs activeIndex={TABS.findIndex(tab => tab.id === activeTab)}>
           {TABS.map(tab => {
             const active = activeTab === tab.id;
@@ -1620,14 +1668,9 @@ export default function AdminDashboard() {
               >
                 <span className="material-symbols-outlined text-base" style={{ fontVariationSettings: active ? "'FILL' 1" : "'FILL' 0" }}>{tab.icon}</span>
                 {tab.label}
-                {tab.id === 'eq_orders' && pendingOrdersCount + draftSupplierOrdersCount > 0 && (
+                {tabBadgeCount(tab.id) > 0 && (
                   <span className="bg-blue-500 text-white text-[10px] font-bold min-w-[17px] h-[17px] px-1 rounded-full flex items-center justify-center leading-none">
-                    {pendingOrdersCount + draftSupplierOrdersCount}
-                  </span>
-                )}
-                {tab.id === 'timeoff' && pendingTimeOffCount > 0 && (
-                  <span className="bg-blue-500 text-white text-[10px] font-bold min-w-[17px] h-[17px] px-1 rounded-full flex items-center justify-center leading-none">
-                    {pendingTimeOffCount}
+                    {tabBadgeCount(tab.id)}
                   </span>
                 )}
               </button>

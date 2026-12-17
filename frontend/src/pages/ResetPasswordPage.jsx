@@ -74,7 +74,7 @@ export default function ResetPasswordPage() {
       <div className="w-full max-w-[400px] flex flex-col items-center">
         <header className="mb-10 text-center">
           <div className="inline-flex items-center justify-center mb-4">
-            <img src="/logo.png" alt="Medical Pay" className="w-20 h-20 object-contain" />
+            <img src="/logo-wide.png" alt="Medical Pay" className="h-16 w-auto object-contain" />
           </div>
           <h1 className="font-headline font-extrabold text-3xl tracking-tight text-black">
             Medical <span className="brand-gradient-text">Pay</span>

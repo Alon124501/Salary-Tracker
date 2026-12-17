@@ -191,22 +191,19 @@ export default function Login() {
   const stepTitle = step === 1 ? 'חשבון' : step === 2 ? 'פרטים אישיים' : 'רכב ומידות';
 
   return (
-    <div className="bg-background font-body text-on-surface antialiased flex flex-col items-center justify-center p-6 min-h-dvh">
-      <div className="w-full max-w-[400px] flex flex-col items-center">
+    <div className="bg-background font-body text-on-surface antialiased flex flex-col items-center p-6 min-h-dvh">
+      {/* Logo + form: fills the space above the footer and centers itself in it */}
+      <div className="w-full max-w-[400px] flex-1 flex flex-col items-center justify-center">
 
         {/* Logo Header */}
         <header className={`text-center ${mode === 'register' ? 'mb-6' : 'mb-12'}`}>
-          <div className="inline-flex items-center justify-center mb-4">
+          <div className="inline-flex items-center justify-center">
             <img
-              src="/logo.png"
-              alt="Medical Pay"
-              className={`object-contain transition-all duration-300 ${mode === 'register' ? 'w-16 h-16' : 'w-28 h-28'}`}
+              src="/logo-wide.png"
+              alt="MPCHECK"
+              className={`object-contain transition-all duration-300 ${mode === 'register' ? 'h-12 w-auto' : 'h-24 w-auto'}`}
             />
           </div>
-          <h1 className="font-headline font-extrabold text-3xl tracking-tight text-black">
-            Medical <span className="brand-gradient-text">Pay</span>
-          </h1>
-          <p className="mt-2 text-cupertino-label font-medium text-sm">מעקב קל אחר השכר שלך</p>
         </header>
 
         {/* Form */}
@@ -478,16 +475,16 @@ export default function Login() {
             </p>
           </div>
         </div>
+      </div>
 
-        {/* Footer */}
-        <footer className="mt-24 text-center">
+      {/* Footer: pinned below the centered block */}
+      <footer className="mt-8 text-center">
           <div className="flex items-center justify-center gap-2 mb-4 opacity-30">
             <span className="material-symbols-outlined text-sm">lock</span>
             <span className="text-[10px] font-bold tracking-widest uppercase">הצפנה מקצה לקצה</span>
           </div>
           <p className="text-[10px] text-cupertino-label font-medium tracking-tight">© 2025 Medical Pay</p>
-        </footer>
-      </div>
+      </footer>
 
       {/* Background gradient */}
       <div className="fixed top-0 left-0 w-full h-[60vh] bg-gradient-to-b from-action-blue/5 to-transparent -z-10 pointer-events-none"></div>

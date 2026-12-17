@@ -557,7 +557,7 @@ export default function ScreeningLocationsPage() {
   const companyTests = testCatalog.filter(t => selectedCompany?.performed_test_ids?.includes(t.id));
 
   return (
-    <main className="max-w-4xl mx-auto px-4 sm:px-6 pt-20 pb-32 lg:pb-24 space-y-6" dir="rtl">
+    <main className="max-w-4xl mx-auto px-4 sm:px-6 pt-24 pb-32 lg:pb-24 space-y-6" dir="rtl">
 
       {/* Header */}
       <section className="flex items-center justify-between">

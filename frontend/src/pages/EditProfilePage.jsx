@@ -111,7 +111,7 @@ export default function EditProfilePage() {
   }
 
   return (
-    <main className="w-full max-w-lg mx-auto px-4 sm:px-6 pb-32 lg:pb-24 pt-24 flex flex-col gap-8">
+    <main className="w-full max-w-lg mx-auto px-4 sm:px-6 pb-32 lg:pb-24 pt-28 flex flex-col gap-8">
       <div className="flex items-center gap-3">
         <button
           type="button"

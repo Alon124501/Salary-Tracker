@@ -241,7 +241,7 @@ export default function EntryPage() {
 
   return (
     <div className="bg-[#F2F2F7] min-h-screen pb-56 lg:pb-24">
-      <main className="max-w-2xl mx-auto px-4 sm:px-6 pt-20">
+      <main className="max-w-2xl mx-auto px-4 sm:px-6 pt-24">
 
         {/* Editorial Header */}
         <section className="mb-8">
