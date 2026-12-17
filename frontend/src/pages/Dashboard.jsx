@@ -155,12 +155,22 @@ export default function Dashboard() {
       <div className="flex justify-between items-center flex-wrap gap-3">
         <div className="flex items-center gap-2">
           <span className="material-symbols-outlined text-slate-400 text-lg">calendar_month</span>
-          <input
-            type="month"
-            value={month}
-            onChange={e => setMonth(e.target.value)}
-            className="text-xs font-semibold text-slate-500 bg-slate-100 px-3 py-1 rounded-full uppercase tracking-wider border-none focus:ring-1 focus:ring-action-blue w-auto"
-          />
+          {/* Native month input follows the device language, so show a Hebrew
+              label and lay the (invisible) input on top to keep the native picker. */}
+          <label className="relative text-xs font-semibold text-slate-500 bg-slate-100 px-3 py-1 rounded-full focus-within:ring-1 focus-within:ring-action-blue cursor-pointer">
+            {(() => {
+              const [y, m] = month.split('-').map(Number);
+              return new Date(y, m - 1).toLocaleString('he-IL', { month: 'long', year: 'numeric' });
+            })()}
+            <input
+              type="month"
+              value={month}
+              onChange={e => e.target.value && setMonth(e.target.value)}
+              onClick={e => { try { e.currentTarget.showPicker?.(); } catch { /* unsupported */ } }}
+              aria-label="בחירת חודש"
+              className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+            />
+          </label>
         </div>
         <div className="flex items-center gap-2">
           <button
