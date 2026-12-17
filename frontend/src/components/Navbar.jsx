@@ -45,33 +45,33 @@ export default function Navbar() {
         <div className="flex items-center gap-1 flex-shrink-0">
           <button
             onClick={logout}
-            className="flex items-center justify-center w-12 h-12 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-all duration-200 active:scale-95"
+            className="flex items-center justify-center w-10 h-10 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-all duration-200 active:scale-95"
             title="התנתקות"
           >
-            <span className="material-symbols-outlined text-[28px]">logout</span>
+            <span className="material-symbols-outlined text-[22px]">logout</span>
           </button>
           <button
             onClick={() => navigate('/settings')}
-            className={`flex items-center justify-center w-12 h-12 rounded-full transition-all duration-200 active:scale-95 ${
+            className={`flex items-center justify-center w-10 h-10 rounded-full transition-all duration-200 active:scale-95 ${
               location.pathname === '/settings' ? 'brand-gradient text-white' : 'text-slate-400 hover:text-slate-600 hover:bg-slate-100'
             }`}
             title="הגדרות"
           >
             <span
-              className="material-symbols-outlined text-[28px]"
+              className="material-symbols-outlined text-[22px]"
               style={{ fontVariationSettings: location.pathname === '/settings' ? "'FILL' 1" : "'FILL' 0" }}
             >manage_accounts</span>
           </button>
           {isAdmin && (
             <button
               onClick={() => navigate('/admin')}
-              className={`flex items-center justify-center w-12 h-12 rounded-full transition-all duration-200 active:scale-95 ${
+              className={`flex items-center justify-center w-10 h-10 rounded-full transition-all duration-200 active:scale-95 ${
                 location.pathname === '/admin' ? 'brand-gradient text-white' : 'text-slate-400 hover:text-slate-600 hover:bg-slate-100'
               }`}
               title="מנהל"
             >
               <span
-                className="material-symbols-outlined text-[28px]"
+                className="material-symbols-outlined text-[22px]"
                 style={{ fontVariationSettings: location.pathname === '/admin' ? "'FILL' 1" : "'FILL' 0" }}
               >admin_panel_settings</span>
             </button>

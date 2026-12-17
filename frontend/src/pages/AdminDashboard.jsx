@@ -313,6 +313,7 @@ export default function AdminDashboard() {
   const { data: deviceCatalog = [], loading: deviceCatalogLoading, reload: loadDeviceCatalog } =
     useFetch('/devices/catalog', { enabled: activeTab === 'equipment' || activeTab === 'faq' });
   const [devSubTab, setDevSubTab] = useState('grid');
+  const [gridDeviceId, setGridDeviceId] = useState('all'); // ציוד grid: show one device or all
   const [newDeviceName, setNewDeviceName] = useState('');
   // Physical device units (serial numbers). assigned_user_id null = warehouse (מחסן).
   const { data: deviceUnits = [], setData: setDeviceUnits } =
@@ -1735,13 +1736,110 @@ export default function AdminDashboard() {
           </div>
 
           {/* Grid sub-tab */}
-          {devSubTab === 'grid' && (
-            <div className="overflow-x-auto" style={{ touchAction: 'pan-x pan-y' }}>
+          {devSubTab === 'grid' && (() => {
+            const picked = deviceCatalog.find(d => d.id === gridDeviceId); // null = הכל (also if it was deleted)
+            const shownDevices = picked ? [picked] : deviceCatalog;
+            // One employee × device: claim (כן/לא), assigned units, flags
+            const cellInfo = (u, device) => {
+              const has = u.devices.some(d => d.id === device.id);
+              const units = deviceUnits.filter(x => x.device_id === device.id && x.assigned_user_id === u.id);
+              const missingSerial = units.some(x => !x.serial_number && !x.no_serial);
+              const mismatch = has && units.length === 0
+                ? 'העובד דיווח שיש לו אך אין יחידה משויכת'
+                : !has && units.length > 0 ? 'יש יחידה משויכת אך העובד לא דיווח עליה' : null;
+              return { has, units, missingSerial, mismatch };
+            };
+            // Device picked: only employees who have it (reported it, or hold a unit of it)
+            const shownUsers = picked
+              ? users.filter(u => { const c = cellInfo(u, picked); return c.has || c.units.length > 0; })
+              : users;
+            const userName = u => `${u.first_name || ''} ${u.last_name || ''}`.trim() || u.username;
+            return (
+            <div className="space-y-3">
+              {/* Device picker */}
+              <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1" style={{ scrollbarWidth: 'none' }}>
+                {[{ id: 'all', name: 'הכל' }, ...deviceCatalog].map(d => {
+                  const active = (picked?.id ?? 'all') === d.id;
+                  return (
+                    <button key={d.id} onClick={() => setGridDeviceId(d.id)}
+                      className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all active:scale-95 ${active ? 'brand-gradient text-white' : 'bg-white border border-slate-200 text-slate-500'}`}
+                      style={active ? { boxShadow: '0 4px 14px rgba(139,53,217,0.25)' } : {}}>
+                      {d.name}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {picked && (
+                <p className="text-xs text-slate-400 px-1">
+                  {shownUsers.length === 0 ? `לאף עובד אין ${picked.name}` : `${shownUsers.length} עובדים עם ${picked.name}`}
+                </p>
+              )}
+
+              {/* Mobile: cards */}
+              <div className="lg:hidden flex flex-col gap-2">
+                {shownUsers.map(u => {
+                  if (picked) {
+                    const device = picked;
+                    const c = cellInfo(u, device);
+                    return (
+                      <button key={u.id} onClick={() => openUnitModal(u.id, device.id)}
+                        className={`w-full text-right bg-white rounded-2xl border px-4 py-3 flex items-center gap-3 active:scale-[0.99] transition-all ${c.mismatch ? 'border-amber-300' : 'border-slate-100'}`}
+                        style={{ boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-bold text-slate-800 truncate">{userName(u)}</p>
+                          <p className="text-[11px] text-slate-400 truncate mt-0.5">
+                            {c.units.length === 0 ? 'אין יחידה משויכת'
+                              : c.units.map(x => x.serial_number || (x.no_serial ? 'ללא מספר' : 'חסר מספר')).join(' · ')}
+                          </p>
+                          {c.mismatch && <p className="text-[11px] text-amber-600 font-semibold mt-0.5">{c.mismatch}</p>}
+                        </div>
+                        <span className={`relative shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold ${c.has ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-600'}`}>
+                          {c.has ? 'כן' : 'לא'}
+                          {c.units.length > 0 && <span className="text-[10px] font-semibold opacity-70">{c.units.length} יח׳</span>}
+                          {c.missingSerial && <span className="absolute -top-1 -left-1 w-2.5 h-2.5 rounded-full bg-red-500 border border-white" />}
+                        </span>
+                      </button>
+                    );
+                  }
+                  return (
+                    <div key={u.id} className="bg-white rounded-2xl border border-slate-100 px-4 py-3"
+                      style={{ boxShadow: '0 2px 8px rgba(0,0,0,0.04)' }}>
+                      <div className="flex items-center justify-between gap-2 mb-2.5">
+                        <p className="text-sm font-bold text-slate-800 truncate">{userName(u)}</p>
+                        <span className="text-[10px] text-slate-400 shrink-0">דיווח: {u.last_reported ? formatDate(u.last_reported) : 'מעולם לא'}</span>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {deviceCatalog.map(device => {
+                          const c = cellInfo(u, device);
+                          return (
+                            <button key={device.id} onClick={() => openUnitModal(u.id, device.id)}
+                              title={[c.mismatch, c.missingSerial && 'חסר מספר סידורי'].filter(Boolean).join(' · ') || undefined}
+                              className={`relative inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold active:scale-95 transition-all ${c.has ? 'bg-emerald-100 text-emerald-700' : 'bg-red-50 text-red-500'} ${c.mismatch ? 'ring-2 ring-amber-400' : ''}`}>
+                              <span className="material-symbols-outlined text-[13px]">{c.has ? 'check' : 'close'}</span>
+                              {device.name}
+                              {c.units.length > 0 && <span className="text-[10px] font-semibold opacity-70">{c.units.length}</span>}
+                              {c.missingSerial && <span className="absolute -top-1 -left-1 w-2.5 h-2.5 rounded-full bg-red-500 border border-white" />}
+                            </button>
+                          );
+                        })}
+                        <button onClick={() => toggleEcho(u.id, u.echo_certified)}
+                          className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold active:scale-95 transition-all ${u.echo_certified ? 'bg-emerald-100 text-emerald-700' : 'bg-red-50 text-red-500'}`}>
+                          <span className="material-symbols-outlined text-[13px]">{u.echo_certified ? 'check' : 'close'}</span>
+                          הסמכת אקו
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+            <div className="hidden lg:block overflow-x-auto" style={{ touchAction: 'pan-x pan-y' }}>
               <table className="min-w-full text-xs">
                 <thead>
                   <tr className="bg-slate-50 text-[10px] uppercase tracking-wide text-slate-500 font-semibold">
                     <th className="sticky right-0 z-10 bg-slate-50 text-right px-3 py-2.5 min-w-[140px]">עובד</th>
-                    {deviceCatalog.map(d => (
+                    {shownDevices.map(d => (
                       <th key={d.id} className="text-center px-3 py-2.5 min-w-[80px]">{d.name}</th>
                     ))}
                     <th className="text-center px-3 py-2.5 min-w-[90px]">הסמכת אקו</th>
@@ -1749,19 +1847,14 @@ export default function AdminDashboard() {
                   </tr>
                 </thead>
                 <tbody>
-                  {users.map((u, i) => {
+                  {shownUsers.map((u, i) => {
                     const name = `${u.first_name || ''} ${u.last_name || ''}`.trim() || u.username;
                     const rowBg = i % 2 === 0 ? 'bg-white' : 'bg-slate-50/50';
                     return (
                       <tr key={u.id} className={`${rowBg} border-b border-slate-100`}>
                         <td className={`sticky right-0 z-10 ${rowBg} px-3 py-2.5 font-semibold text-slate-800 whitespace-nowrap`}>{name}</td>
-                        {deviceCatalog.map(device => {
-                          const has = u.devices.some(d => d.id === device.id);
-                          const cellUnits = deviceUnits.filter(x => x.device_id === device.id && x.assigned_user_id === u.id);
-                          const missingSerial = cellUnits.some(x => !x.serial_number && !x.no_serial);
-                          const mismatch = has && cellUnits.length === 0
-                            ? 'העובד דיווח שיש לו אך אין יחידה משויכת'
-                            : !has && cellUnits.length > 0 ? 'יש יחידה משויכת אך העובד לא דיווח עליה' : null;
+                        {shownDevices.map(device => {
+                          const { has, units: cellUnits, missingSerial, mismatch } = cellInfo(u, device);
                           return (
                             <td key={device.id} className="px-3 py-2.5 text-center">
                               <button
@@ -1793,7 +1886,9 @@ export default function AdminDashboard() {
                 </tbody>
               </table>
             </div>
-          )}
+            </div>
+            );
+          })()}
 
           {/* Catalog sub-tab */}
           {devSubTab === 'catalog' && (
